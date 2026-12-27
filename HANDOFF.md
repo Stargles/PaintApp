@@ -14,14 +14,16 @@ Push ended with Keychain unavailable (-25291) and no Git username.
 Keep local commits. Retry once credentials become available, no
 extra prompts. Only the project records changed on main since sync.
 
-**Native lane released 18:58 UTC.** Mac at 8% on an 8 W source despite
-charging, down from 11% during load. Kevin notified. Recheck actual trend
-and guard capacity. Stopped at one simulator, now removed. The two
-previously stalled Undo cases passed, all seven stroke checks passed with
-the measured slider adjustment. The sampled Debug Playcheck passed
-stroke checks but missed HSV at 30 s, settled in 33.6 s under a memory
-warning. Keep that red, verify on the combined app with the same limit.
-See ~/PaintWork/dec27-strokecheck and tmp/dec27-strokecheck.
+**Native lane released 18:58 UTC.** No build or simulator. At 19:00
+UTC the Mac was down to 8% on an 8 W source, AC attached but not
+charging. Kevin was notified. Watch charge before using the native lane.
+Both Undo controls passed, all seven InkContinuity tests passed with
+the measured slider setup. Sampled Debug Playcheck passed the stroke
+phase but exceeded the 30 s HSV limit at 33.6 s under memory pressure.
+Preserve this red. See ~/PaintWork/dec27-strokecheck/REPORT.md and
+2dd05b0f. The exact test-only helper is on tmp/dec26-combined 12f43a4a,
+same app as c6d01f09. Plan rejected the unrecognised shared helper.
+See TODO for a narrow caller and delta check, no general exception.
 
 **In parallel, no native work yet.** tmp/dec26-liveboard 4d14e847
 matches the failed dense test at 369f12e3. Investigate the 436,064

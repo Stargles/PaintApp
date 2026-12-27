@@ -159,6 +159,10 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   See BUGS.md Dec 5. Keep the failure and existing limit. Recheck with
   no host warning on the combined app, compare against unchanged
   code if still red. This result cannot qualify a release.
+  12f43a4a on tmp/dec26-combined is exactly the test helper from
+  bc27a535, matched patch 964402ea. No app change. Native results
+  and small images in ~/PaintWork/dec27-strokecheck/REPORT.md.
+  Include all callers in the combined run.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
@@ -199,7 +203,9 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   while heavy work runs. At 1:46 pm the battery service showed an
   8 W supply, charging. Kevin notified. Fell to 8% during the single
   test. Simulator removed. Watch net charge and prioritize light work
-  during recovery. Preserve all checkpoints. No system power changes.
+  during recovery. At 2 pm the battery service reported 8 W,
+  AC attached but not charging, even with no simulator or build.
+  Kevin was told. Preserve all checkpoints. No system power changes.
   Verify the last documentation push. Git's macOS credential helper
   stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
   At 16:52 UTC push returned Keychain unavailable (-25291), fetch
@@ -408,6 +414,12 @@ build and the pre-scheduler base, pictures compared).
   2,143 selected IDs and exact remaining lists, six rejection cases.
   No automatic cross-run reuse. Incomplete results can guide focused
   investigation only. Require the full hold and official release checks.
+  12f43a4a correctly fails the planning check on the unresolved
+  PaintUITestCase.swift helper. Prove the exact helper-only delta and
+  identify every direct and indirect caller. Require all affected
+  classes in the plan. Reject any other change to this shared base
+  or unaccounted use, no general allow-list. Keep the earlier negative
+  controls, opt-in checks and official tools intact.
   The Dec 22 candidate passed the Debug and Release fast tiers and Release Playcheck (Session 71).
   Full UI, FirstFive and the timed sweep still gate the next install. Keep unfinished experiments out
   of the candidate. BUGS.md records the remaining preview timing coverage gap.
