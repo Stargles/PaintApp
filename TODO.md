@@ -1137,7 +1137,16 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   request and 40 MiB total. These are separate brush and display
   charges, not total process memory. No full-size drawing allocated.
   Verify house, cache, original refusal, mutations and both displays.
-  Dense scribbles, other tools and the actual device are still open.
+  **Dense brush, Dec 27.** A diagonal only touches a narrow strip.
+  Before increasing the limit, use a safe small drawing to start with
+  a diagonal and then cross and revisit the cells repeatedly with the
+  same stroke. Compare the live picture, lift, opacity and overlap with
+  an independent ordinary drawing. Count new allocations per revisit
+  and changed pictures, source / display bytes and cancellation, include
+  paper. Check actual pressure refusal, the last good drawing and the
+  model stroke. Reuse existing tests, guard every large request, no dense
+  16K probe or new product code without the measured failure. Other tools
+  and the actual device are still open.
   The public limit stays unchanged.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
