@@ -172,6 +172,12 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   Record per-frame work and host conditions alongside the actual
   deadline. See ~/PaintWork/dec27-strokecheck/HSV.md.
   No threshold change or rerun used to erase a miss.
+  Prepare independent, low-overhead collection of that evidence
+  for 9856645b before the next expensive Playcheck. Prefer existing
+  trace points and offline analysis. Any missing event capture must
+  be removable, scoped to a diagnostic build and excluded from
+  release timing. Verify the reporting on both archived failures.
+  No product edits or changes to the official gate.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
