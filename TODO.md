@@ -825,6 +825,12 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    compare isolated separately and restore a clean Release 7/7
    with all six rows. Retain the first standalone 91/45 and colour
    failure. Run no extra 329 or UI group on unchanged files.
+   ~/PaintWork/dec26-hide/run-combined-grouped.sh and grouped-plan.py
+   compare actual test start order against both earlier Debug fault
+   logs. Offline, the guard rejected one-case and reordered logs and
+   accepted both exact seven-case sequences. Verify identical fault
+   patches before rebuilding. Restore and check the good app even
+   if one matched-order fault run misses the expected failure.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each

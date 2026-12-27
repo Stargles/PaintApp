@@ -23,8 +23,11 @@ First isolated Release fault failed on colour instead of returning
 269 (91 Metal, 45 CG). Stopped before the other two and restored
 rerun. Clean 9856645b, no active fault, simulator and build
 removed. See ~/PaintWork/dec26-hide/NOTES.md. AC returned at
-23:23 UTC on 36 W. Next check manual layer capture while comparing
-the existing Hide evidence. The two manual layer
+23:23 UTC on 36 W. Manual layer capture has the lane since
+23:41 UTC. See ~/PaintWork/dec26-layertrace/fidelity. Then
+~/PaintWork/dec26-hide/run-combined-grouped.sh on clean 9856645b.
+Previous 269 was never verified standalone. The new check refuses
+a different order of tests. The two manual layer
 recorder checks from 55d73e9c confirmed missing display evidence.
 Four screenshots showed correct order. An independent automatic
 history sample included both layer taps but no artwork or project
