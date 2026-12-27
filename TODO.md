@@ -1110,7 +1110,7 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   from 48,617,416 to 3,080,192 bytes, paper from 49,474,532 to 6,094,848.
   Held source fell to 3,014,656. Display still adds 11,715,264 bytes and
   88 layers at native scale. See ~/PaintWork/dec26-scratch/guard-dec27-1619b.log.
-  **Do not run scale yet.** Native seam differences 4,532 channel bytes
+  **First scale hold.** Native seam differences 4,532 channel bytes
   on plain and 3,356 on paper. Reduced levels differ too. Pressure
   refusal expected an error but no request was refused. Determine actual
   allocation and admission sequence. Check full reach of each touching
@@ -1123,8 +1123,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   promotion. Keep the hard bounds, original seam comparison and
   cancellation. The initial memory counts did not include these new
   edges. Report updated totals including display copies before approval.
-  Run the 16K probe only after all three small checks pass. The public
-  limit stays unchanged.
+  On 057056a7 the three small controls passed. Exact seams at every
+  checked level on paper and plain, exact lift, cancellation zero, real
+  refusals. Live/peak/held source bytes 2,721,792/2,863,104/2,721,792
+  plain, 5,443,584/5,584,896/2,721,792 paper. Display adds 5,857,632
+  with 44 clip/content layers at full detail or 2,662,560 with 20 at
+  level one. Source allocations rose 63→221 and 124→282. Measure that
+  trade-off. Proceed with the guarded scale probe, prior failure proof,
+  mutations and UI. The public limit stays unchanged.
   **V6 vector work, Dec 26, tmp/dec26-dab.** PERFORMANCE §48.4 measured 428,030 brush stamps
   for sixteen missing tiles against 47,523 for the whole drawing. Reproduced both.
   ea836048 brings repairs to 65,204. One corner of a 16,383² long stroke now takes

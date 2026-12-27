@@ -52,10 +52,11 @@ separate lift comparison admitted 52 differing pixels (largest 4) in
 plain ink. The pressure test expected a refusal and got none. Diagnose
 both before any scale trial. See ~/PaintWork/dec26-scratch/guard-dec27-1619b.log
 and its xcresult. The memory improvement alone cannot qualify the change.
-d999f3b1 is an unbuilt correction. Keep the original sampled seam and
-exercise denial before and after splitting the storage. The 768 KiB
-fixture could spill old textures. Verify an actual refused allocation
-and no stale or partial preview exposed.
+d999f3b1 kept the whole touching dab and exposed disjoint interiors.
+The 768 KiB test had allowed older textures to spill. On 057056a7 the
+three original controls now pass, exact at every level and on lift. A
+deliberate refusal before and after splitting produced no stale preview.
+Verify against the uncorrected branch and check larger strokes.
 
 ## Live vector preview spans the whole board on one diagonal — Dec 26
 
