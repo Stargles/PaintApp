@@ -77,8 +77,12 @@ it again to the touched cells skipped local ink once a tile grid
 existed. a7b39a8d keeps local bounds for single and grouped stamps.
 The same four Debug cases passed, including two disk versions and
 Undo. All seven deliberate changes failed their own checks. Four
-of four passed again on clean a7b39a8d. Real drag, wider checks
-and integration remain. See 0f0a2e17:NOTES.md.
+of four passed again on clean a7b39a8d. See 0f0a2e17:NOTES.md.
+On a simulated real raster drag, eviction and readmission with
+the old subtraction left a short dash. On a7b39a8d the entire line
+matched the ordinary control at lift and settled. Undo cleared it.
+See ~/PaintWork/dec27-evictui/{old,fixed}/evict-lift.png and
+measurements.txt. On combined 9856645b. Wider release checks remain.
 
 ## A dense stroke can occupy an entire board’s worth of memory — Dec 27
 

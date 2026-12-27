@@ -1466,15 +1466,15 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   and skipping raster and vector Undo hit their own checks.
   Restored the exact correction and all four passed again. See
   0f0a2e17:NOTES.md and ~/PaintWork/dec27-brushorigin.
-  Add a visible control on the real editor path, first the raster
-  layer where the preview is also landed. Confirm a real eviction
-  inside a drag and further motion in the same window, a successful
-  next admission, the actual picture on lift and the result of Undo.
-  Use a bounded disposable simulator experiment if needed, no shipping
-  code to force pressure. Keep a matched ordinary control. This is
-  distinct from the separate refusal experiment.
-  See ~/PaintWork/dec27-evictui/README.md, unrun. Each temporary
-  change is tied to the exact starting files. Restore before other UI.
+  In the real editor a raster drag survived the ordinary control.
+  Evicting the 134² offset window with the old subtraction lost the
+  rest of the line (5/0/0 at start/middle/end, 898 dark pixels) with
+  47 more points in the same window. On the correction, both methods
+  passed. 5/5/5 at lift and settled, 4,179 dark pixels, same image as
+  ordinary. Undo blank. Reviewed all 16 screenshots. See
+  ~/PaintWork/dec27-evictui. Temporary code and brush simulator removed.
+  No proof of hardware Pencil input, first refresh or actual disk traffic
+  in this UI case. The separate refusal check remains open.
   No dense 16K probe. Other tools and the physical device are open.
   The public limit stays unchanged.
   **Filter coverage.** On fb19f750 the broader 335 checks passed 334

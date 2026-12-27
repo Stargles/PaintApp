@@ -9,13 +9,13 @@ allowance for useful work without wasting it. Commit now and then,
 watch for the meter to drop, checkpoint and stop at the actual reset.
 One build or test at a time, protect memory and disk, whole-queue
 status tables. No iPad install before the release checks pass.
-Fetch still worked at 16:52 UTC, origin/main 62de2409.
+Fetch still worked at 19:48 UTC, origin/main 62de2409.
 Push ended with Keychain unavailable (-25291) and no Git username.
 Keep local commits. Retry once credentials become available, no
 extra prompts. Only the project records changed on main since sync.
 
-**At 20:02 UTC.** Work until the extra reset expected around 22:00 UTC.
-Meter 79% used. Mac on 8 W after source change and at 7%. One compiler
+**At 20:18 UTC.** Work until the extra reset expected around 22:00 UTC.
+Meter 81% used. Mac on 8 W after source change and at 7%. One compiler
 job held charge. Simulator boot briefly drove load above 200 even on
 one test. Keep one build or simulator, check actual charge and pressure.
 Both Undo controls passed, all seven InkContinuity tests passed with
@@ -41,11 +41,13 @@ unbuilt. See 58cc9b40:NOTES.md. Current size RED on ec3c28fc, exact
 c6d01f09 app. Both live brushes lost subsequent ink after an eviction
 at an offset. Raster landing wrong. Kept local bounds in a7b39a8d
 on tmp/dec27-brushorigin. Four of four green, seven faults caught,
-four of four restored. See 0f0a2e17:NOTES.md. The current worker
-uses that tree for ~/PaintWork/dec27-evictui/README.md. Remove the
-temporary overlay after the drag and before any other checks.
-Reuse the build for focused Redo and 3D if possible (TODO 20).
-Preserve the actual tested SHA for each check. The same correction
+four of four restored. See 0f0a2e17:NOTES.md. Old raster drag after
+eviction left 898 dark pixels, corrected 4,179 identical to ordinary.
+Both Undo blank. See ~/PaintWork/dec27-evictui. Probe removed, brush
+simulator deleted. Focused Redo and plain 3D now have the slot on
+tmp/dec27-brushorigin 11c76d81. Same app as 9856645b with exact test
+files from 81f16e80 and d65f7aef. Check ~/PaintWork/dec27-focus and
+remove temporary changes before moving on. The brush correction
 and tests are now on tmp/dec26-combined 9856645b. Static checks
 passed including both UI lints and 81 negative tests. Include the
 brushorigin topic in the new plan, 2,416 scheduled IDs.
