@@ -658,6 +658,11 @@ build and the pre-scheduler base, pictures compared).
   out. Reconcile at each group. Stop on any red and preserve proof,
   keep the concurrent old-code Hide discrepancy open. No official
   qualification or installation based on this run alone.
+  Dec 28, 01:36:51 UTC. Launched the six-topic combined Debug
+  run on exact clean 9856645b. See ~/PaintWork/dec26-combined,
+  run ending 20261228T013651, one build with 14 ordinary groups.
+  Before launch no builds or booted simulators, 93.71% CPU idle
+  and 79 GiB free. Do not use any other native job during this run.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -919,6 +924,11 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    old-code mismatches. No threshold change or further reruns.
    See ~/PaintWork/dec26-hide/NOTES.md and clean run T012154.
    Verified no active build, simulator or source change.
+   Historical strip logs show 269 walks on reaching the minimum
+   quarter-frame strip size. A prior group gave 98 Debug and
+   269 Release, reversing the current pattern. No first differing
+   lifetime yet. See ~/PaintWork/dec28-hide-order/NOTES.md for the
+   reversible per-frame trace on the same fault patch. Offline only.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each

@@ -7,7 +7,9 @@ reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
 Meter 3% at 01:35 UTC. Single build or test at a time, occasional
 whole-queue tables and cleanup throughout. Clean Release controls
-passed 7/7. The combined batch on 9856645b is next.
+passed 7/7. Combined run 20261228T013651 on 9856645b is active.
+Check ~/PaintWork/dec26-combined before resuming. Do not disturb
+the tree or start a second native job. Reconcile all 2,416 IDs.
 Keep both old-code comparisons open. The 16K pen-lift and
 manual layer probes have runnable briefs. See TODO 32 and 20.
 Latest confirmed origin/main 62de2409. Only records changed on local main
@@ -35,6 +37,8 @@ Clean 9856645b passed 7/7 Release on Dec 28 01:35 UTC. All six
 pictures and counts match. Separate memory check failed, sixth
 row differed 1 vs 2 MiB masks and 186 vs 185 evictions. See
 ~/PaintWork/dec26-hide/NOTES.md. All temporary files restored.
+The separate old-code trace at ~/PaintWork/dec28-hide-order
+is uncompiled. Preserve both the old discrepancy and exact checks.
 The order guard rejects mismatched sequences. The two manual
 recorder checks from 55d73e9c confirmed missing display evidence.
 Four screenshots showed correct order. An independent automatic
