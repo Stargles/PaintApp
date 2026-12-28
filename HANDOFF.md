@@ -31,10 +31,9 @@ a real hide and show. See ~/PaintWork/dec26-layertrace/fidelity.
 Both probes reversed. Next paper-colour version ready under
 fidelity/paper, offline only. The grouped Release comparison had
 the same order but different failing cases. No 269. See TODO 192.
-The source was restored on 9856645b before the reset. The clean
-Release rebuild was interrupted before the seven controls ran.
-Cleanup confirmed exit 130. No active build, simulator or mutation.
-At stop, 50% charging, 79 GiB free. See ~/PaintWork/dec26-hide/NOTES.md.
+The source was restored on 9856645b before the last reset. Clean
+Release checks resumed at 01:21:54 UTC. See
+~/PaintWork/dec26-hide/NOTES.md. Next run the combined plan.
 The new order guard rejects mismatched test sequences. Separate
 from this, the two manual
 recorder checks from 55d73e9c confirmed missing display evidence.
@@ -45,12 +44,16 @@ persistent report. No simultaneous tests.
 Wide PNG both heights passed on 227d5dac. 16,383×1,153 and
 16,383×2,049 exact RGBA, 96 and 160 tiles read once. The reservation
 grew by 1,408 bytes. See ~/PaintWork/dec26-liveboard/wide/NOTES.md.
-No full-square or hardware claim. Actual overlays, simulators and
+The next experiment is at ~/PaintWork/dec26-liveboard/square.
+Prove 8,193 rows before a whole 16,383² still. No native evidence
+yet for either. The earlier overlays, simulators and
 build files removed. Earlier evidence in
 227d5dac:NOTES.md. PNG restored 57/57. Separate held check on
 22dfcf26 failed six assertions. Exact ink still pins all source
 pixels, no disk copy after scratch drops. Confirm actual pen-up via
 ~/PaintWork/dec27-liftcontrol/NOTES.md with --liveboard-22dfcf26.
+Then use ~/PaintWork/dec28-brush-recovery/NOTES.md for pressure
+after lift. Leave the original six-failure check intact.
 See ~/PaintWork/dec27-focus/role for UI3 and the separate pending
 gallery opening checks in ~/PaintWork/dec26-smallview/reopen.
 Keep the 5000 public limit.

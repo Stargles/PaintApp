@@ -1565,6 +1565,13 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   No dense brush stress, public limit change or user content.
   Report bytes, reads, grants, refusals and cleanup, and distinguish
   prepared export from a cold render or interactive 16K editing.
+  ~/PaintWork/dec26-liveboard/square/NOTES.md has both unbuilt
+  selectors. Use the midpoint 16,383×8,193 first (544 reads). Only
+  launch 16,383² (1,024 reads) after exact pixels and measured
+  headroom. Same Debug build, fresh instances for each. Independent
+  verifier accepted three tiny valid cases and rejected 12 corrupt
+  ones. No whole decode. The system encoder's own allocations
+  remain unmeasured at these heights.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
