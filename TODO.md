@@ -786,7 +786,20 @@ build and the pre-scheduler base, pictures compared).
   Isolated run 040357 failed at the identical >1 assertion, one
   actual method on unchanged binaries, normal pressure and 64%
   CPU idle. Keep the original bundle and compare both videos.
-  Brushjoin gets the short native slot during the test edit.
+  Isolated footage confirms the gap first appeared with the
+  cursor down. 43b8769d changes only VectorEraserUITests.swift.
+  Three separated lines, >1 and both role checks preserved,
+  center and ends, 3→6→3→0→3 and two individual Undos.
+  Static plan matches every prior ID. All 11 tests in the file
+  covered, including the four in CuttingModes. 92 planner
+  negatives rejected and 63 pressure and photo checks passed.
+  The gesture counter records preview replacements. It cannot
+  prove mutation timing in the document during a held drag.
+  Run the four CuttingModes methods, inspect actual screenshots,
+  then test the new assertions with intentional gesture faults.
+  Keep earlier red evidence and verify the recompiled file and
+  changed executable with the existing 030527 derived data.
+  See ~/PaintWork/dec26-combined/CUT-PREVIEW-VERIFY.md.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -2141,7 +2154,23 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   files match their respective branches, six shared files checked.
   Adds textured partial refusal through recovery, held cover,
   cold read and release. 21 selected cases and two UI lint checks
-  accounted for statically. Native verification pending.
+  accounted for statically. First build passed, 21 tests launched
+  04:15 UTC. See ~/PaintWork/dec28-brushjoin/focused-20261228T040941.
+  Only 20 executed. 18 passed, two failed, zero skips. Original
+  pressure and both controls passed. One-time refusal kept both
+  ends, repeated denial kept the prefix through lift. Held source
+  2,383,872→0 bytes for 36 writes. Pan 16 reads, fit 36 more.
+  Original retirement released everything. UI stopped before the
+  first stroke on the exposed-canvas precondition. Returning to
+  a previously shown close view in the fit-reuse control did not
+  read from disk and still held 36 tiles on its first retirement
+  check. Determine who still owns those. Retain all assertions,
+  use an actually cold target and verify genuine file removal.
+  The missing oversized-file check used ActualTileFile rather
+  than ActualFile in the invocation. Generate selectors from
+  the already verified plan and reject any mismatch of planned,
+  launched and reported IDs. Verify all 21 again after triage.
+  No native work during Cut.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing
