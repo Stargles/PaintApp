@@ -21,7 +21,9 @@ candidates remain once scratch dies. See TODO 32. 35a71b47 on
 tmp/dec28-lift has a candidate and eight initial checks to run.
 tmp/dec28-held db9a7baf adds held tile ownership and off-main
 reads and cleanup. Started at 4681c937, identical to 227d5dac
-except three records. Prepare a joint check on tmp/dec28-brushjoin.
+except three records. Both fixes now in tmp/dec28-brushjoin
+df52ee12. Its NOTES has the initial 21 cases. See TODO 32 for
+the separate unverified disk accounting question.
 No native verification yet for either brush change.
 Fresh 030527 on 9856645b has the only native slot. See
 ~/PaintWork/dec26-combined/NOTES.md before any restart. 2,416

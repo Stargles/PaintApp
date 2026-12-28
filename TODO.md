@@ -2107,6 +2107,18 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   that full held ink remains correct under pressure. Include the
   late response, cancel and Undo cases. Run both sets of controls
   and keep mutation attribution separate. No release branch change.
+  tmp/dec28-brushjoin df52ee12 (app/tests aa49a637) retains
+  35a71b47 plus e88d6720. Three conflicts resolved, 17 unaffected
+  files match their respective branches, six shared files checked.
+  Adds textured partial refusal through recovery, held cover,
+  cold read and release. 21 selected cases and two UI lint checks
+  accounted for statically. Native verification pending.
+  A possible race between single-tile retirement and removeAll
+  could double subtract disk bytes. Before changing anything, prove
+  whether this order can occur under real ownership and existing
+  locks. If reachable, prepare an independent deterministic test
+  forcing that ordering. Keep the current 21 cases intact. No
+  speculative product or policy changes.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
   tmp/dec26-scratch, find a bounded way to trigger and observe a
   genuine allocation refusal partway through a real editor stroke.

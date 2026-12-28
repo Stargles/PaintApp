@@ -5,6 +5,14 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## Disk accounting during concurrent tile retirement — Dec 28, unverified
+
+A source review suggests that clearing a store between detaching
+one tile and releasing its disk charge could subtract the same
+bytes twice. Check reachability through actual store owners and
+force the ordering under the real locks before deciding on any
+change. No observed data loss or customer report. See TODO 32.
+
 ## A refused brush cell blanks the stroke until refresh — Dec 28
 
 Experimental 227d5dac, 2048² vector drawing via simulated touch.
