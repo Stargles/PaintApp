@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 83% at 18:31 UTC. AC attached, 65%. One build
+Meter 83% at 18:41 UTC. AC attached, 69%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -55,9 +55,10 @@ hsv-control-prepared/execution-overlap.py with negative
 controls. See ~/PaintWork/dec26-combined/HSV-MATCHED-REPORT.md.
 Scoped Xcode clean on both comparison DDs recovered about
 1.8 GiB. Results retained. Identical app on a4f9fe54 in
-tmp/dec28-hsv. Test only ee903a84 adds a fixed 1/2/3/5
-warm-leaf control. Sole lane granted for that Debug
-benchmark. Keep ee296af8 unchanged. No repeat of the full
+tmp/dec28-hsv. ee903a84 test-only benchmark 1/1 passed.
+Exact reference images on 1/2/3/5 warm controls, all
+1,068,344,576 bytes held vs 888 MiB. See dec28-hsv/NOTES.md
+and TODO. Keep ee296af8 unchanged. No repeat of the full
 run before causes are addressed, no combining partial counts.
 Current test-only revisions include 43b8769d Cut, 516b1658
 and f20783e1 recording and cfc96356 / ee296af8 slider.

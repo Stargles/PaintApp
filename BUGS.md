@@ -890,6 +890,13 @@ SoundTransportLogicTests, SoundPlaybackLogicTests and SoundRowsUITests are green
 so a tap that started nothing reads as that. Evidence: `~/PaintWork/dec7-pcsound-evidence/play-tap-lost/` (the recording, the logs, play-button crops, both re-runs).
 
 ## Playcheck's effect phase: a GPU strip's working set is granted past the budget inside an answer — December7
+Dec 28. ee903a84 reproduces the live HSV answer with
+fixed 5000² art and old pair retained. Four initial cache
+states, same 1,068,344,576 bytes charged. Five layer pictures
+476 MiB, two old outputs 190, assembly 95, Metal working
+159 and readback 63, CPU 31. Overdraft counts 18/18/18/27.
+Artwork exact. This isolates the excess under the 888 MiB
+fixture without other app memory. See dec28-hsv/NOTES.md.
 MEASURED on both green runs of the Dec 7 fix (PERFORMANCE §42): under HSV, `MetalCompositor:694` (a strip's working
 textures, 94–167 MiB) was granted past the budget `[holds]` 13–14 times a run and `:696` (its readback, 31 MiB) 13–15
 times — asked part-way by an answer already holding its frame, against SCHEDULER.md rule 5 (admit the peak once). The

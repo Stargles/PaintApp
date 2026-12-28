@@ -396,6 +396,20 @@ The passing counts below do not measure feature completion.
   code. A fixed cap is for this fixture only. Preserve the
   artist path and official Playcheck. Compare the six-frame
   timing issue separately. No broad changes to tile validity.
+  ee903a84 verified 1/2/3/5 warm, 4/3/2/0 cold walks, exact
+  pixels against the full reference, 13 chunks in each case.
+  Every case held 1,068,344,576 bytes against the 888 MiB
+  fixture budget. This is a charged peak, not app footprint.
+  Use the proven excess as a failing assertion before changing
+  the live answer. Check SCHEDULER rule 5, PERFORMANCE §42
+  and the existing strip planner. Reuse the admission path.
+  Keep all displayed halves and real memo lifetimes charged
+  once, include GPU working and readback, CPU and assembly.
+  Test the smallest safe change. Do not slow down ordinary
+  frames, change public limits or weaken a picture check.
+  Verify constrained and roomy cases, cold and warm, exact
+  pixels, gate and live answer speed. If a smaller strip is
+  needed prove the real tradeoff. No per-machine constants.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
