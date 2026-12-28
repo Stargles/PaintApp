@@ -11,6 +11,17 @@ Every status report to the owner lists this queue with each item's state, not on
 "Installed" means verified on Kevin's iPad. "Merged" means on `main`. A worker branch is neither.
 Numbers are stable; a gap is a finished item.
 
+**Dec 28 at 6:43 pm Eastern.** Kevin reported the reset and
+asked to keep going, expecting another tomorrow. Confirmed
+the meter fell from 99% to 0% at 23:43 UTC. Previous stop
+point reached and superseded. Continue the full queue through
+the next reset. Serial native lane, guard system load, clean
+up as work finishes and report the queue occasionally. Mac
+at 80%, 36 W, 62 GiB free. Resume the compiled six-frame
+check under fresh host guards, resolve the HSV timing miss
+and keep independent large-canvas work moving. No install
+until the original release and real drawing checks pass.
+
 **Dec 27, 8:20 pm Eastern.** Kevin resumed the full queue through
 the next reset, expected around 7 pm Eastern Dec 28 (00:00 UTC
 Dec 29). Monitor the actual meter, checkpoint and stop when it

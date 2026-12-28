@@ -1,13 +1,11 @@
 # Handoff
 
-## Resume here — Dec 28 UTC, checkpoint
+## Resume here — Dec 28 UTC, resumed
 
-Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
-reset. Work until the next actual reset, estimated Dec 28 around
-7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 99% at 22:02 UTC. AC attached at 80%, 62 GiB free,
-no work in flight. Check whether the reset happened before
-resuming. Stop on reset and await Kevin’s next instruction.
+At 23:43 UTC Kevin reported the reset and asked to keep
+going. Verified 99% → 0%. Another reset expected tomorrow.
+Continue through the next window, checkpoint as work lands.
+AC attached at 80%, 36 W and 62 GiB free at the reset.
 One build or test at a time, occasional whole-queue tables.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
