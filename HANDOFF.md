@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 75% at 15:57 UTC. AC attached, 80% battery. One build
+Meter 76% at 16:15 UTC. On battery, 76%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -24,7 +24,9 @@ before Undo the isolate was already baked, original still
 live. Match that exact phase, retain 400 seconds and the
 original pictures. Sole lane running remaining88-triage at
 155114 for UI 12–15 and then isolated Hide and Playcheck.
-Unchanged binary, diagnostics only. Pending and finished
+Unchanged binary, diagnostics only. 45/45 in UI 12 and 13.
+UI 14 underway. Confirm power before the next long run.
+Pending and finished
 controls with finite delay prepared in stroke-undo-prepared.
 Confirm the phase when Undo runs. Separate artificial time
 in the trace while keeping the original 400s wall limit.

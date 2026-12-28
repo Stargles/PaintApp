@@ -19,6 +19,10 @@ showed 1% used, the Mac on 36 W external power at 80% and 80 GiB
 free. Start with the seven clean Release checks in 192, then
 verify the combined candidate. Continue independent feature work
 and keep the serial test lane, cleanup and full install gate.
+At 16:15 UTC the Mac switched to battery, 76% and falling, no
+adapter. Kevin notified. Monitor charge at test boundaries. Keep
+focused checks going while safe. Check external power before
+starting the next multi-hour run. No system power changes.
 
 **Dec 26, Kevin resumed the handoff.** Continue the five Dec 23 branches, check the two iPad
 reports in 20 and 32 against the installed build and the current work, and give occasional
