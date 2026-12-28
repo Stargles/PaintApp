@@ -807,6 +807,11 @@ build and the pre-scheduler base, pictures compared).
   six surviving ends, restored marks, a blank page, then all three
   marks restored. Deliberate gesture faults and restore still
   required. Keep the changed test isolated from product code.
+  Ten named cold tests run one deliberate gesture error each in
+  a temporary test-only build. Require the intended assertions,
+  exact selector list and a byte-verified restoration before
+  launching any mutant. Negative summary and restoration probes
+  passed. Lane from Dec 28 04:38 UTC for faults then full class.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -2187,6 +2192,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   results. Rejected the actual first typo and missing result plus
   deliberate bad, absent and duplicated selectors. Retest all 21
   after the four CuttingModes checks release the native slot.
+  043017 on 9c90cc96 confirmed all 21 launch arguments and
+  observed IDs. 20 passed, one UI red. Real exposed stroke
+  reached lift and its pixels passed. The after-scratch pressure
+  trace did not arrive in 15 seconds. Find where the real host
+  stopped. Keep the limit. Exact fit and uncached far passed,
+  weak source and disk released. Oversized file passed.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing
