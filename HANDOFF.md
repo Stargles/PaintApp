@@ -5,14 +5,14 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 17% at 04:38 UTC. AC attached, 80% battery. One build
+Meter 18% at 04:51 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
-The native lane belongs to the ten deliberate eraser mistakes on
-tmp/dec26-combined 43b8769d (043833), then the restored four tests.
-Source was restored before running those mistakes. Verify the clean
-test binary too. See ~/PaintWork/dec26-combined/CUT-PREVIEW-VERIFY.md.
+The native lane belongs to the restored four CuttingModes tests
+on tmp/dec26-combined 43b8769d. All ten deliberate mistakes caught
+in 043833, source restored. See ~/PaintWork/dec26-combined/
+CUT-PREVIEW-VERIFY.md. Verify the clean binary and all four.
 Next the brush worker gets one diagnostic, then resume combined checks.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073

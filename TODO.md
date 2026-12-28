@@ -44,6 +44,14 @@ and current results. Review actual ownership before deleting anything.
 The Dec 9 base and Dec 7 comparison worktrees account for the two
 large older build folders. Retain them. The Dec 9 checkout contains
 an uncommitted benchmark. No old comparison or user files removed.
+Dec 28 04:46 UTC. Despite analysis-off, the same private simulator
+reported mediaanalysisd at 396% and 463% CPU 37 seconds apart.
+Pressure 2 with 7–14% CPU idle, one test session and no thermal
+warning. Check why the current simulator guard has to repeat.
+Use the private test device and the existing local tools alone.
+No service changes on the Mac or physical iPad. Verify load has
+returned to normal before the next build or test. Keep the
+production build, Photos workflows and official gate unchanged.
 Dec 28, 03:00 UTC. The worker-capacity hook can pass with nonzero
 swap. Added a separate fail-closed check to the PM launch command
 per TESTING.md. At 3,460 MiB it refused a new worker. Continue
@@ -812,6 +820,12 @@ build and the pre-scheduler base, pictures compared).
   exact selector list and a byte-verified restoration before
   launching any mutant. Negative summary and restoration probes
   passed. Lane from Dec 28 04:38 UTC for faults then full class.
+  043833 caught all ten errors at the intended checks. Reviewed
+  all final frames. One stationary touch gave one replacement.
+  Off-center, missed and hidden ink, both omitted Undos, wrong
+  mode, wrong tool, width and eraser-size checks all failed as
+  intended. Restored the test source from its pinned bytes before
+  launching the compiled error cases. Clean class run pending.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
