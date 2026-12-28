@@ -705,7 +705,16 @@ build and the pre-scheduler base, pictures compared).
   replay a partially completed import or active test. Keep
   full serial coverage and official release scripts intact.
   Pre-import boot scope and refusal cases passed. 105011
-  now holds the sole slot on clean f20783e1.
+  reached UI 01 with the same build and failed its near-tie
+  opacity gesture. Preserve the complete class and actual
+  pictures. Isolate the exact failing method with the same
+  binary. Determine what the slider and artwork actually
+  showed. Preserve 0.5 ±0.005, both colours, merge and paper.
+  Compare the existing precise gesture path and similar
+  callers before changing the test. Do not infer a product
+  fault. Require proof, controls and a reconciled final run.
+  Check for remaining shared setup failures before committing
+  hours to a fresh combined hold.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -1977,6 +1986,17 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Assess if after-layout full requests are bounded without
   relying on a new cap or invented device resources. Keep the
   larger editor sizes blocked until all unsafe paths are covered.
+  Using the existing preallocation checks and reopen-5000-proof,
+  prepare a reversible diagnostic on c1728b66 for the public-size
+  editor proof only. Require current viewport, real frozen tile
+  eligibility and classification before worker requests. Catch
+  whole pair, bake and both native and reduced walks before a
+  memory grant or I/O. Include detached fallback, whole read
+  payloads, aligned output bounds, temporary and staging cost.
+  Reuse unit and small tests to prove the guard can reject
+  each unsafe request. No permanent instrumentation, new
+  runtime policy, larger launches or customer data. Document
+  all unchecked edges explicitly.
   **Scale the diagonal through the real brush, 32.** After the 2048²
   proof passes, measure a long diagonal at a 16,383² logical size with
   the same brush and existing budget accounting. Never allocate even a

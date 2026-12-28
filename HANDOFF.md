@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 53% at 10:50 UTC. AC attached, 80% battery. One build
+Meter 55% at 11:15 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -27,9 +27,11 @@ Staging booted the shut down simulator. No import or UI 02
 started. The new initial-boot guard covers this step, with
 68 pressure, 46 staging and 15 asset cases passing, including
 the actual 2.3% case. One import only. Removed 1.1 GiB build.
-Fresh run 105011 on f20783e1 now has the sole native lane.
-Read ~/PaintWork/dec26-combined/NOTES.md and .status logs.
-Stop on red and check exact hashes. No other native launch.
+Run 105011, same f20783e1 source, logic passed 2,073 plus
+two expected skips. UI 01 near-tie opacity setup failed in
+203s. Reconcile and preserve the 23, then isolate on verified
+unchanged binaries after the Mac recovers. See TODO and
+~/PaintWork/dec26-combined/NOTES.md. Other work source only.
 16K 095656 old presenter control 1/1 on the 5000² single
 frame with a 2048×1580 viewport. First zoom 15/10
 versus new 134/119, same transform. Preserve available detail
@@ -58,7 +60,9 @@ See ~/PaintWork/dec28-brushjoin/NOTES.md. Review actual
 display tile costs per held-sharpness-design.md before edits.
 --held-sharp two-case diagnostic ready on 32e1102a. Fourteen
 offline controls passed, actual tile count unknown. Next
-port the 5000² real saved project check to the cold branch.
+the 5000² real saved project check is ready to run after the
+small controls. See ~/PaintWork/dec28-startup/reopen-5000-proof.md.
+No project transfer yet. Check the preallocation audit first.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
 passed and two expected skips. UI 01 passed 23/23 and UI 02 passed

@@ -5,6 +5,14 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## Near-tie opacity setup cannot reach half in the layer test — Dec 28
+
+Run 105011 on f20783e1 in UI 01. The fading and merging case
+failed after 203 seconds, attempting a layer opacity of 0.5
+within 0.005. The same group passed on the preceding binary.
+Review the full drag readings and pictures before classifying.
+Preserve the exact gesture outcome and both colour winners.
+
 ## Record my actions not found during the layer-stack check — Dec 28
 
 Combined 051941 UI 10 on 43b8769d. SceneRecordingUITests
