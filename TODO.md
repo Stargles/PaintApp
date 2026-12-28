@@ -384,6 +384,18 @@ The passing counts below do not measure feature completion.
   Keep the timing issue separate. Count per-frame operations
   and unchanged pixels before choosing a cost reduction.
   Respect 192 and its device and picture requirements.
+  Dec 28. In tmp/dec28-hsv start from the unchanged combined
+  app after checking its full tree. Keep the candidate branch
+  independent. Extend the existing opt-in BakeCostBench for
+  the five-vector, frame-four live answer. Keep the two old
+  Normal halves displayed and request the actual HSV picture
+  with one, two and three warm leaves. Verify starting
+  residency, pixels, backend and strip counts, admission,
+  peak ownership and fallback, including memory the old
+  picture still holds. Use device-derived rules in product
+  code. A fixed cap is for this fixture only. Preserve the
+  artist path and official Playcheck. Compare the six-frame
+  timing issue separately. No broad changes to tile validity.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure

@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 81% at 18:03 UTC. AC attached, 54%. One build
+Meter 82% at 18:11 UTC. AC attached, 58%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -50,8 +50,11 @@ too, +37.185s from commit. Earlier Fill peak 1,142.1.
 Brush readbacks, pressure samples and zoom cache differed.
 Do not assign a cause yet. Both traces classified serial by
 hsv-control-prepared/execution-overlap.py with negative
-controls. See ~/PaintWork/dec26-combined. Scoped clean
-authorized on spent comparison DD with evidence retained.
+controls. See ~/PaintWork/dec26-combined/HSV-MATCHED-REPORT.md.
+Scoped Xcode clean on both comparison DDs recovered about
+1.8 GiB. Restored app hashes and results retained. Prepare
+tmp/dec28-hsv from identical app and tests for the live
+effect benchmark in TODO. Keep ee296af8 independent.
 Do not start a full repeat before the cause is checked.
 Do not reuse result counts from an incomplete run.
 Preserve all remaining evidence. See TODO re cleanup.
