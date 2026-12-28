@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 84% at 19:13 UTC. AC attached, 78%. One build
+Meter 85% at 19:25 UTC. AC attached, 80%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -59,11 +59,13 @@ Scoped Xcode clean on both comparison DDs recovered about
 tmp/dec28-hsv. ee903a84 test-only benchmark 1/1 passed.
 Exact reference images on 1/2/3/5 warm controls, all
 1,068,344,576 bytes held vs 888 MiB. b9d5e409 adds
-actual cap and roomy walk assertions. Original product
-failed those five cap assertions in 190457. All artwork
-and walk checks passed. Live strip correction approved on
-tmp/dec28-hsv with focused Debug and budget checks. One
-worker only. Original combined branch remains frozen.
+actual cap and roomy walk assertions. Original failed five.
+d030e246 sizes whole live vector grades to actual room.
+191701 benchmark remains red. All five arms matched full
+oracles and 4/3/2/0 and 2 walks. Sampled held 927,329,576
+bytes but exact ledger high 934,709,576 vs 931,135,488.
+Trace GPU pool lifetime. 54 chunks vs 13 need a cost
+comparison. Check relevant logic and mutations after fix.
 See ~/PaintWork/dec28-hsv/REGRESSION-DESIGN.md.
 Keep ee296af8 unchanged. No combined credit across runs.
 Current test-only revisions include 43b8769d Cut, 516b1658

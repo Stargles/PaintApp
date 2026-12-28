@@ -905,6 +905,12 @@ states, same 1,068,344,576 bytes charged. Five layer pictures
 159 and readback 63, CPU 31. Overdraft counts 18/18/18/27.
 Artwork exact. This isolates the excess under the 888 MiB
 fixture without other app memory. See dec28-hsv/NOTES.md.
+b9d5e409 failed on all four stages and the 1,168,964,576
+byte cumulative high. d030e246 in 191701 measured 927,329,576
+at sampled peaks. Ledger high still 934,709,576, above
+931,135,488, with ~91 MiB unlocked GPU pool and working,
+readback and mask at the same event. Five exact pixel oracles
+and warm/cold walks passed. No verdict yet on ownership.
 MEASURED on both green runs of the Dec 7 fix (PERFORMANCE §42): under HSV, `MetalCompositor:694` (a strip's working
 textures, 94–167 MiB) was granted past the budget `[holds]` 13–14 times a run and `:696` (its readback, 31 MiB) 13–15
 times — asked part-way by an answer already holding its frame, against SCHEDULER.md rule 5 (admit the peak once). The

@@ -419,6 +419,13 @@ The passing counts below do not measure feature completion.
   and large budgets and feathered or non-neutral results.
   Run the real Playcheck on the eventual candidate. Count
   a pass only with the old timing, pictures and limits.
+  d030e246 matched both Neutral and an adjusted effect.
+  All five sampled peaks fit. The cumulative high still
+  exceeded by 3,574,088 bytes. Trace the unlocked GPU pool
+  next to the working, readback and mask lifetimes. Check
+  for actual ownership overlap and event ordering. Compare
+  cost against the old 13 chunks after the change to 54.
+  Keep the exact cap. No blanket margin or hidden charge.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
