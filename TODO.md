@@ -729,6 +729,14 @@ build and the pre-scheduler base, pictures compared).
   FillMend, GalleryRecovery, InterpolationOwnerKeys and
   OptionsPanel. Reconcile all 36 additional cases, including
   any simulator prerequisites, then the complete final run.
+  Six GalleryRecovery cases need staged data. The changed
+  horizontal brush-size helper is exercised in the damaged-text
+  case. Verify its actual caller using the existing staged
+  recovery path and a synthetic private project only. Record
+  the exact ordinary and staged coverage separately. Check
+  what the official suite selects and skips for these and
+  other opt-ins before scheduling the full gate. Do not
+  weaken requirements or change the release gate.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from

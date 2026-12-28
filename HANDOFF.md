@@ -31,7 +31,14 @@ Run 105011, same f20783e1 source, logic passed 2,073 plus
 two expected skips. UI 01 was 22/23. Near-tie opacity setup
 ended at 52% in 203s. Actual driver repeated the same probe
 17 times. Same-binary isolate passed. Fix the test probe
-selection and include four more complete caller classes.
+selection in cfc96356. No app delta. Dry integration with
+77b72307 clean, 84 non-record paths. Four more whole classes,
+36 additional methods including six staged-only recovery cases.
+Check the strict-text caller separately. 2,455 scheduled after
+reconciliation. Retain the original 2,419 and all timing tests.
+Staged strict-text uses only the four-file 64² test project
+from 75365af5 and the known missing text field on a private
+test simulator. No fixtures in the main suite.
 See TODO and ~/PaintWork/dec26-combined/NOTES.md.
 16K 095656 old presenter control 1/1 on the 5000² single
 frame with a 2048×1580 viewport. First zoom 15/10
@@ -55,7 +62,9 @@ stroke and Undo green, resolution change not reached. Check
 actual source before changing the test. No broad or large test.
 c1728b66 corrects test attribution at host binding and request
 mint, plus six source controls. Match the red overlay and
-green in the 11:27 UTC focused run. Startup has the sole
+green in the 11:27 UTC focused run. Both tests failed for
+the exact order with current source = mint = document on
+provenance-red-20261228T112744. Startup still has the sole
 native lane. Supported-size safety probe staged separately
 in reopen-5000-allocation-guard.md. No large run. See
 ~/PaintWork/dec28-startup/NOTES.md.
