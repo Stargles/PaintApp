@@ -1583,6 +1583,10 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Prove rotation, zero bounds, rapid document change, first
   valid layout, repeated layout and Undo on both sizes of view.
   Keep instrumentation opt-in and remove any duplicated setup.
+  Review actual manager-session replacement even for the same
+  saved project ID. Keep current frame and layer changes during
+  deferred layout. Check for extra work on ordinary pan and
+  resize, re-entry, and duplicated admission checks.
   **Repeated edits, Dec 27.** On the 48cab21a editor base, exercise
   several edits, reopen the cached picture and force eviction within a
   small test directory. Compare files actually left on disk with the

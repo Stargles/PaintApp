@@ -22,6 +22,8 @@ Run 100425 started Dec 28 on f20783e1, sole native slot,
 2,419 from scratch. See ~/PaintWork/dec26-combined/NOTES.md
 and that run directory for the last complete group. No other
 native work. Reconcile actual IDs before integration.
+Logic complete 2,073 passed, two expected skips. UI 01 in
+progress on original hold after the owned idle restart.
 16K 095656 old presenter control 1/1 with first zoom 15/10
 versus new 134/119, same transform. New visible regression
 in experimental brush only. Keep both thresholds. Cold startup
@@ -31,7 +33,10 @@ on tmp/dec28-startup (4681c937 + test revision 9a30184e).
 The offline checker on real traces found blank pair/bake at
 3/10, window 21. Drawn pair/native/bake at 3/8/15, window 27.
 Ten perturbations exercised the checks. No new XCUITest run yet.
-Use ~/PaintWork/dec28-startup/NOTES.md for red then green.
+b449f3f3 provisional change, unbuilt. Owner layout drives the
+current window, real session identity and current drawing.
+Review scope before native tests. Use
+~/PaintWork/dec28-startup/NOTES.md for red then green.
 See ~/PaintWork/dec28-brushjoin/NOTES.md.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
