@@ -869,6 +869,12 @@ build and the pre-scheduler base, pictures compared).
   is lost. Do not apply the wait to a timing bench. Removed the
   verified empty-run build. Started fresh from 43b8769d at
   05:19:41 UTC, run 051941, one serial hold, 2,416 planned.
+  Build passed. Initial boot briefly fell to 2.44% CPU idle.
+  Two later samples, 60.29 and 55.68% idle, brought it through
+  without changing the threshold. Logic 2,073 plus two expected
+  skips. A warning persisted between groups. At the idle boundary
+  shut down the exact private sim once under the same slot.
+  Normal pressure and 80.72 then 78.21% idle. UI 01 from 05:37 UTC.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -1683,6 +1689,10 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   32e1102a editor with a seeded and blank 1024² still. Separate
   legitimate fit at native resolution from an unmeasured viewport.
   Verify normal and intentionally refused cases before any scale-up.
+  Two-case reversible patch now pinned on 32e1102a. See the
+  external audit for the guarded run. If no native request hits
+  the guard, that is not proof that a large board is safe.
+  Capture the alternative path and keep larger runs blocked.
   **Repeated edits, Dec 27.** On the 48cab21a editor base, exercise
   several edits, reopen the cached picture and force eviction within a
   small test directory. Compare files actually left on disk with the
