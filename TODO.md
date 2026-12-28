@@ -562,6 +562,11 @@ These overlap. Track verification counts separately.
   checks and the actual order of content assignment and exposure.
   If the actual path cannot be reached, record why. No extra
   product branch or repeated blank-host check.
+  The 11c76d81 temporary control in ~/PaintWork/dec28-3d-visible
+  requires the changed angle, unblanked visible grade and equal
+  raster versions before the eye tap. Verify all 133 landmarks
+  and qualify the edit itself before testing guard removal. Both
+  patches reversed and passed static guards. No native run yet.
   See ~/PaintWork/dec23-a5/MUTATION_MAP.md. Repeat shared
   checks if sharp zoom joins later.
 
@@ -703,6 +708,9 @@ build and the pre-scheduler base, pictures compared).
   1.1 GiB derived build removed. A fresh complete run started at
   01:55:54 UTC under 20261228T015554. 91.63% idle, pressure 1 and
   80% on battery. No results borrowed from the first run.
+  Logic finished 02:11 UTC. Exact 2,075 IDs, 2,073 passed and
+  two expected skips. Normal pressure and 82.40% idle at UI 01
+  start. No pressure recovery was required to enter that group.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from

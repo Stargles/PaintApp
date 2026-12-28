@@ -10,6 +10,7 @@ time, occasional queue tables, clean throughout. Release controls
 passed 7/7. Combined 013651 stopped after 2,073 passes and two
 expected skips when pressure reached 2. No UI started. Fresh
 20261228T015554 run on 9856645b with boundary recovery active.
+Logic 2,073 passes plus two expected skips. UI 01 started 02:11.
 Check ~/PaintWork/dec26-combined before resuming. Do not disturb
 the tree or start a second native job. Reconcile all 2,416 IDs.
 Keep both old-code comparisons open. The 16K pen-lift and
@@ -72,7 +73,8 @@ displayed revision was -1, so the stale check refreshed it anyway.
 Keep the guard. The current number can accompany the wrong base,
 but a second install precedes exposure on the usual route. Verify
 the already-visible graded figure immediately after Done. See
-~/PaintWork/dec27-focus/CURRENT.md and NOTES.md.
+~/PaintWork/dec27-focus/CURRENT.md and NOTES.md. Follow-up
+control prepared in ~/PaintWork/dec28-3d-visible, no native run.
 Busy Redo passed 1/1 with the grade hidden (isolated group) and
 1/1 with it removed (ordinary host). Both showed 7/7 immediately.
 The first held until Redo revision 4, the second retired before
