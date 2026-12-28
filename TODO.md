@@ -1545,6 +1545,17 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   growth 34,963,456. These are two independent simulator runs on
   prepared tiles. No cold drawing, full square or device claim.
   Both restores exact. See ~/PaintWork/dec26-liveboard/wide/NOTES.md.
+  **Next, Dec 28.** Now that row-wise encoding has been measured
+  at 16,383 wide on two heights, check the full set of 32 bands
+  without ever allocating or decoding a whole picture. Prepare
+  an opt-in, reversible 16,383² still export on 227d5dac from
+  already prepared bounded tiles, using the existing wide test.
+  Check all edges, alpha and interior pixels with an independent
+  row reader. Prove bounded source, disk, output and validation
+  before launch, guard actual footprint and stop safely on excess.
+  No dense brush stress, public limit change or user content.
+  Report bytes, reads, grants, refusals and cleanup, and distinguish
+  prepared export from a cold render or interactive 16K editing.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
@@ -1909,6 +1920,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   released the source. See 227d5dac:NOTES.md, pngheld2. Keep this
   failing case separate from the verified 227e615a exporter. Prove
   real lift, then background recovery before dropping providers.
+  Dec 28 preparation. Trace what owns those 36 native tiles from
+  lift until replacement. Find the smallest test on the existing
+  display path to distinguish recovery away from touch, stale work
+  and data loss when the last scratch is released. Check the order
+  of background reads, publication, replacement, retry and final
+  retirement using actual files and the existing scheduler. Keep the
+  first complete picture visible. Source-only preparation may run
+  alongside combined checks. No product edits before the lift proof.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
   tmp/dec26-scratch, find a bounded way to trigger and observe a
   genuine allocation refusal partway through a real editor stroke.
