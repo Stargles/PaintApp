@@ -2333,6 +2333,23 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   case separately, including timing, transient jagged edges
   and the installed look. No uncharged copy, main-thread I/O,
   new global allowance, test change or product change yet.
+  Evaluate the Dec 28 held-sharpness-design on recorded
+  source keys before adoption. Count the actual occupied
+  level-zero and fit display tiles including aprons. Cap the
+  extra display across all held groups by one physical window
+  and existing grants. Compare actual persistent and temporary
+  use to the old path. A ceiling alone does not justify new
+  work at lift. Reuse existing sharp display if possible.
+  Keep both independent acceptance checks. Cached pixels
+  should not cause redundant reads. A genuine cold window
+  must read real evicted data and keep every already sharp
+  overlapping pixel. Keep original strict first and settled
+  pixel comparisons. Prefer an exact, sparse, charged display
+  with no copied native providers or synchronous work.
+  Test the original sparse fixture unchanged before any split.
+  Recover keys from evidence or prepare a removable diagnostic
+  and the independent accounting and negative controls. No
+  change to the original test or app before review.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing

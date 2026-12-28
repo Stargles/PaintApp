@@ -50,8 +50,12 @@ logic and blank open green. Drawn and reopen report unregistered
 native source at 5 after first window 2, bake 3, pair 4. First
 stroke and Undo green, resolution change not reached. Check
 actual source before changing the test. No broad or large test.
-See ~/PaintWork/dec28-startup/NOTES.md.
-See ~/PaintWork/dec28-brushjoin/NOTES.md.
+c1728b66 corrects test attribution at host binding and request
+mint, plus six source controls. Match the red overlay and
+green exactly on the next focused run. Unbuilt. See
+~/PaintWork/dec28-startup/NOTES.md.
+See ~/PaintWork/dec28-brushjoin/NOTES.md. Review actual
+display tile costs per held-sharpness-design.md before edits.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
 passed and two expected skips. UI 01 passed 23/23 and UI 02 passed
