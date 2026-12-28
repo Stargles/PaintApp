@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 90% at 20:00 UTC. AC attached, 80%. One build
+Meter 91% at 20:09 UTC. AC attached, 80%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -69,9 +69,11 @@ charged twice during grant → cache transfer. Old real
 excess independent. 13 → 54 chunks all Metal, no fallbacks,
 identical drawings and walks. bbe47785 commits the atomic
 transfer in MemoryBudget and MetalCompositor with four
-new tests. Built, zero tests started before warm guard
-stopped for elevated pressure. Reuse verified binaries
-on one fresh private sim for benchmark and 202. Design,
+new tests. Initial pressure stop before any tests. Same
+binary on fresh private simulator passed 203/203. All five
+art arms match, sampled and cumulative peaks fit, zero
+overdrafts or refusals. Real memory Playcheck method next.
+Exact selector counts below. Design and before/after proof,
 see ~/PaintWork/dec28-hsv/peak-trace-prepared/TRANSFER-ASSESSMENT.md.
 See ~/PaintWork/dec28-hsv/REGRESSION-DESIGN.md.
 Keep ee296af8 unchanged. No combined credit across runs.
@@ -230,10 +232,11 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | Combined checks, tmp/dec26-combined | 91f6169c + Dab 02837395 / 7ee0592a, five layers ea4e3752, Hide 173083fe, Guide 66f1a304, A5 af3562f5, layer switches fdf71ec1 / 1d36cf28 / c6d01f09, slider 12f43a4a, brush 9856645b, eraser 43b8769d, recorder 516b1658 / f20783e1, precise fade cfc96356 / ee296af8. 2,075 logic + 373 UI in 15 groups, 1 Hide, 6 Playcheck. One device test and 14 benchmarks separate. Regenerate after changes. Use dab hide a5 grid tap brushorigin. No sharp zoom or 16K here. |
 | Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. Static coverage union in ~/PaintWork/dec26-queue/coverage/README.md. |
 
-**Release.** The f20783e1 selector accounted for all 7,333 declared tests.
-Expect 6,487 in each fast tier, 724 full UI, six Playcheck, one
-FirstFive, two sweep tests per run, two timed iPad, 108 optional
-benchmarks and three Photos exclusions. Verify the counts again at
+**Release.** On bbe47785 all 7,339 declarations reconcile.
+6,492 in each fast tier, 724 full UI, six Playcheck, one
+FirstFive, two sweep tests per run, two timed iPad, 109 optional
+benchmarks and three Photos exclusions. On ee296af8 the older
+counts are 6,487 fast and 108 benchmarks. Verify again at
 the release commit. No new release evidence yet.
 Dec 22's app f5b39691 had 6,423 tests in each fast tier (6,418 passed and five
 usual skips), Playcheck 2/2, peak 1,096 MiB. Partial UI on 242202f1 was 230 of 664 with one
