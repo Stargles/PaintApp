@@ -293,6 +293,13 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   At 22:00:09 UTC it still showed 88% used, with ordinary usage
   allowed. No observed reset. Keep checking at milestones. Continue
   useful serial work until the actual reset, cleaning up at cutoff.
+  **Reset observed, stopped.** At 7:11:45 pm Eastern Dec 27
+  (00:11:45 UTC Dec 28) the meter went from 96% to 1%.
+  Kevin asked for a checkpoint and stop at the reset. No combined
+  batch launched. On resumption, complete the restored Release
+  controls in 192, keep the mismatches separate, then the 9856645b
+  combined checks. Real pen lift and the manual paper probe remain
+  queued. Keep the single lane and all release requirements.
   Kevin checked the power situation at 1:44 pm Eastern. The Mac
   reported 11% on AC power and charging. Watch for a falling battery
   while heavy work runs. At 1:46 pm the battery service showed an
@@ -879,6 +886,11 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    No chronology in this data. Observe room and grant ownership at
    each strip plan and the ring read and release before deciding
    a cause. No test limit or app change. Keep the isolated result.
+   Reset interrupted the clean rebuild before the seven restored
+   checks. Grouped run 20261227T235607 cleanup exit 130, build and
+   simulator removed. Verified clean 9856645b and no active fault
+   marker, zero builds and zero booted simulators. Do the seven
+   restored controls first, without replaying the old fault.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each

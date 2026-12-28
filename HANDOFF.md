@@ -1,13 +1,15 @@
 # Handoff
 
-## Resume here — Dec 27, active
+## Resume here — Dec 27 Eastern, stopped at reset
 
-Kevin resumed the whole queue after the Dec 26 reset. He expects another
-reset Dec 27 around 5 pm Eastern (22:00 UTC). Use the allowance efficiently,
-check the meter after milestones and checkpoint and stop at the actual
-reset. At 00:11 UTC Dec 28 the weekly meter showed 96% used. No reset
-yet. Continue useful work and stop when it drops. Send occasional
-whole-queue tables. Run one build or test at a time and clean as you go.
+Kevin asked for a checkpoint and stop on the actual reset. Observed
+96% → 1% at 7:11:45 pm Eastern Dec 27 (00:11:45 UTC Dec 28).
+No combined batch started. On his next continuation, use TODO 192
+for the missing seven restored Release checks, then the combined
+plan on 9856645b below. Keep both old-code comparisons open.
+The 16K pen-lift and manual layer probes also have runnable briefs.
+One build or test at a time. Clean as you go. Give occasional
+whole-queue tables. Verify current usage and power before starting.
 Latest confirmed origin/main 62de2409. Only records changed on local main
 since sync. Push failed with Keychain unavailable (-25291). Keep local
 commits and retry when credentials are back, without repeated prompts.
@@ -29,10 +31,12 @@ a real hide and show. See ~/PaintWork/dec26-layertrace/fidelity.
 Both probes reversed. Next paper-colour version ready under
 fidelity/paper, offline only. The grouped Release comparison had
 the same order but different failing cases. No 269. See TODO 192.
-Restored source on 9856645b, seven clean Release checks pending
-in the same hold. After cleanup run the combined plan if capacity
-and meter permit. The order check now refuses
-a different order of tests. Separate from this, the two manual
+The source was restored on 9856645b before the reset. The clean
+Release rebuild was interrupted before the seven controls ran.
+Cleanup confirmed exit 130. No active build, simulator or mutation.
+At stop, 50% charging, 79 GiB free. See ~/PaintWork/dec26-hide/NOTES.md.
+The new order guard rejects mismatched test sequences. Separate
+from this, the two manual
 recorder checks from 55d73e9c confirmed missing display evidence.
 Four screenshots showed correct order. An independent automatic
 history sample included both layer taps but no artwork or project
