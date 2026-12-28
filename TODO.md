@@ -451,6 +451,10 @@ The passing counts below do not measure feature completion.
   read at 35.6 s. Later steps unrun. Verify transfer, strip
   and drawing faults. Address the actual serial cost without
   weakening the timing, picture or memory assertions.
+  Deliberate faults complete, 6/6 positives, six memory
+  handoffs, six strip boundaries and two picture changes
+  caught separately in 202554. Original code and hashes
+  restored. See ~/PaintWork/dec28-hsv/NOTES.md.
   Dec 28. For that six-frame delay measure real reuse before
   considering a change. See ~/PaintWork/dec28-hsv/HSV-SIX-FRAME-NEXT.md.
   Small fixture first. Then use the same 5000² six-frame

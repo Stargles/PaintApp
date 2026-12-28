@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 92% at 20:22 UTC. AC attached, 80%. One build
+Meter 95% at 20:38 UTC. AC attached, 80%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
@@ -15,9 +15,14 @@ ee296af8. Neither merged. See ~/PaintWork/dec28-hsv/NOTES.md.
 App high 1,141.7 MiB at Fill vs 1,165, server 332.1 vs 450.
 During HSV sampled high 872.6 MiB vs 1,105.1 before, correct
 pictures. Bar 2–3 at the original 30s limit, first clear at
-35.6 s. Later steps never ran. Sole lane granted for deliberate
-faults on transfer, strip pricing and art. Next address serial
-frame cost. No full repeat until failures are addressed.
+35.6 s. Later steps never ran. All deliberate faults
+caught in hsv-combined-faults-20261228T202554. Six positives
+passed, 12 logic and two picture faults failed as intended.
+Sole lane granted for the fixed six-frame tile measurement
+on the frozen bbe47785 tree, first small then 5000².
+See ~/PaintWork/dec28-hsv/hsv-tile-probe-prepared.
+No validity change or full repeat. Keep the original guard.
+No new long run at 97%. Check the shared meter first.
 
 **Memory proof.** Five cap failures b9d5e409 before edits.
 d030e246 fits live grades into actual shared room. Exact
