@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 73% at 15:40 UTC. AC attached, 80% battery. One build
+Meter 74% at 15:49 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -22,7 +22,11 @@ Warm isolated 153939 passed, 5.5s and 4.6s after the second
 Undo for Cut and Erase. Both ran with memory warning. Just
 before Undo the isolate was already baked, original still
 live. Match that exact phase, retain 400 seconds and the
-original pictures. No more native launch until approved.
+original pictures. Sole lane granted at 15:49 for the exact
+remaining 88 as separate diagnostics only. Same unchanged
+binary UI 12–15, isolated timings after green. Prepare the
+two controls with existing finite delay while they run.
+Do not start a full repeat before the cause is checked.
 Do not reuse result counts from an incomplete run.
 Preserve prior build after cleanup rejection, see TODO.
 Current test-only revisions include 43b8769d Cut, 516b1658

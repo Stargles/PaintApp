@@ -362,6 +362,19 @@ The passing counts below do not measure feature completion.
   No app change until there is a matched failure. Preserve
   the 88 still unseen cases for separate diagnosis and a final
   complete run. Do not restart hours of tests blindly.
+  Check only the 88 not reached on 115543. Same verified
+  binary for UI 12–15, four groups, 81 tests with six
+  staged opt-ins. Photos only on a synthetic private
+  simulator. Isolated Hide and Playcheck on the exact source
+  as documented. No prior result credit and no changed
+  thresholds. Stop on an actual failure.
+  While those run prepare matched live/landed Undo probes.
+  Use existing finite test-only bake delay in both arms
+  only to set up the timing. Prove the actual picture at
+  Undo. Require cancellation and first ink behavior, full
+  release of the delay and final completion within 400s.
+  Count work and completion for the exact document/frame,
+  refusal and cancellation. Keep this outside the timed gate.
   **Long waits on the Mac.** The single simulator encountered prolonged
   memory pressure and around 52 min in the two stalled tests. The active
   session resumed after 53 min on a requested 302 s check. Use the native
