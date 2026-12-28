@@ -355,6 +355,15 @@ The passing counts below do not measure feature completion.
   existing markers. Any added diagnostic must be removable
   and inactive in official tests. No product change until
   the cause is demonstrated. See BUGS and the earlier report.
+  Use current Playcheck and helpers on both ee296af8 and
+  the four prior product files from bc27a535. Same selected
+  vector layer before HSV. Read the brush settings, actual
+  layer handoff and pair events, per-frame work, high-water
+  memory ledger and external footprint. Keep a fixed event
+  bound. One unrelated new handoff logic test requires a new
+  API. Use its previous file in both diagnostic builds only.
+  Keep that test in the complete suite. Preserve images,
+  original time and memory limits and byte-for-byte restore.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
