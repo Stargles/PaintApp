@@ -12,8 +12,10 @@ or test at a time, occasional queue tables, clean throughout.
 051941 on 43b8769d stopped in UI 10 at 08:33 UTC. Through
 UI 09 all green, UI 10 passed 21/22. 2,338 passed, three
 expected skips, one failure and 74 unrun. Record my actions
-was not found in SceneRecordingUITests. Preserve the build,
-inspect the actual menu and run the one failed method alone.
+was not found. The test dragged above the screen using a
+Settings frame from the entry animation. Isolated 083451
+passed on the same binaries. Correct the shared test driver
+only. 32e1102a has the next short slot for the held brush proof.
 See ~/PaintWork/dec26-combined/NOTES.md. No full retry yet.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073

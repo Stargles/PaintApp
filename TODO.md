@@ -896,6 +896,24 @@ build and the pre-scheduler base, pictures compared).
   Reconcile the remaining IDs before any further long run. No
   unreviewed bulk rerun. Retain full official release checks and
   a complete final pass. No new owner recording requested.
+  051941 footage showed Settings opening normally. The driver
+  read its ScrollView at y=-411.2 during the 0.2s top-edge
+  transition and sent a drag from y=-54.2 to -348.2. Gallery
+  opened instead. A later successful method saw the same menu
+  move from -130.7 to +60. Correct the test helper only. Replace
+  the three separate Settings scroll helpers in SceneRecording,
+  FlightRecorder and InteractionHitch with one settled-frame
+  guard. Use actual window, toolbar and menu bounds, consecutive
+  stable frames and valid visible control before acting. Test
+  bad, partial, moving and valid frames, clipped control and a
+  deliberate fault with no offscreen gesture. No fixed sleep,
+  coordinate guess, weaker deadline or app change. Recheck all
+  direct and indirect users, TopBarMenus and every changed class.
+  Map all 74 remaining IDs, retain original negative evidence
+  and review the exact six-topic plan before restarting.
+  Isolated 083451 passed 1/1 on the unchanged binaries. Same
+  app, bundle and xctestrun hashes before and after. No clones.
+  Preserve the earlier off-screen gesture as the failure.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -2358,7 +2376,9 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   result in this Debug simulator case, whether callback or cached
   memo. Only the matching live canvas, layer, cel, document and
   held version qualify. Expiry checks again before a normal
-  refresh. No worker sleep. Single method then 21 still to run.
+  refresh. No worker sleep. While Settings is corrected, verify
+  the single method first, then all 21 only if it reached the
+  exact held stage and passed. Separate the small-board overlay.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing

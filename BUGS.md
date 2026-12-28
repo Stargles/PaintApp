@@ -11,6 +11,10 @@ Combined 051941 UI 10 on 43b8769d. SceneRecordingUITests
 failed at PaintUITestCase.swift:1542 before its three stack
 changes. Inspect the visible menu, accessibility and test
 preconditions. Rerun the same method alone. See TODO.
+A Settings scroll began from a stale, negative accessibility
+frame during entry, before it reached its settled position.
+The test dragged outside the window and returned to Gallery.
+See the 051941 footage. No app failure established.
 
 ## A refused brush cell blanks the stroke until refresh — Dec 28
 
