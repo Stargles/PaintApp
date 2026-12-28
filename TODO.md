@@ -711,6 +711,17 @@ build and the pre-scheduler base, pictures compared).
   Logic finished 02:11 UTC. Exact 2,075 IDs, 2,073 passed and
   two expected skips. Normal pressure and 82.40% idle at UI 01
   start. No pressure recovery was required to enter that group.
+  UI 01 passed 23/23. In UI 02 BrushMenuUITests photo tip import
+  failed at line 364. A 67.782-wide mark was 49.4832 tall and
+  should have exceeded 203.346. The isolated simulator had not
+  received tools/stage-photo-tip.sh. Check the actual picker
+  capture first. Preserve the red, diagnose with the exact method
+  on the same binary after staging the required test photo. No
+  user photos or devices, no change to the gate or assertion.
+  Audit the six-topic list once for other required setups before
+  another cold batch. Make the temporary runner refuse a missing,
+  wrong or unstaged fixture or a non-owned target, prove the guard
+  and check clean single-hold class coverage on the next full run.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
