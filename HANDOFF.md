@@ -18,7 +18,11 @@ appeared and ink vanished. The background frame did not settle
 within 400s. The app kept answering. Video stopped after Undo,
 before the wait, and pressure was elevated. The next Undo/Redo
 test passed. 81 UI methods, one Hide and six Playcheck remain.
-Warm 153939 has the only slot, same binary and one method.
+Warm isolated 153939 passed, 5.5s and 4.6s after the second
+Undo for Cut and Erase. Both ran with memory warning. Just
+before Undo the isolate was already baked, original still
+live. Match that exact phase, retain 400 seconds and the
+original pictures. No more native launch until approved.
 Do not reuse result counts from an incomplete run.
 Preserve prior build after cleanup rejection, see TODO.
 Current test-only revisions include 43b8769d Cut, 516b1658

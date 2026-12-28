@@ -364,8 +364,11 @@ The test continued to get fresh responses. The bar stayed
 0-1, live stroke, one entry and five rebuilds. Host pressure
 was warning, CPU idle 83% at one late sample, no thermal
 warning. No process stack from the failed method. Separate
-from both Dec 26 accessibility stalls. Isolate, capture the
-work being done and retain the unchanged deadline.
+from both Dec 26 accessibility stalls. 153939 single case
+passed on identical binaries with pressure warning too.
+Before Undo that run had already shown the 2500² bake. In
+the failed case the live picture was still held. Establish
+the same phase before drawing a conclusion. Keep 400s.
 
 ## Upper blue vector stroke disappears during the five-layer tap test — Dec 26
 

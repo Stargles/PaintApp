@@ -351,6 +351,17 @@ The passing counts below do not measure feature completion.
   traces before attributing a cause. Check cancellation,
   eviction, memory pressure and any stale pending work.
   No extended deadline, weaker check or fix without proof.
+  The isolated Cut Undo passed but already showed a finished
+  frame just before Undo. The 400s failure came from the live
+  picture with the finished frame still pending. Reproduce that
+  state on purpose. Match actual visible Cut and presenter
+  state through both Undo taps and allow work to finish without
+  changing deadlines. Compare a normal prior-frame control to
+  the live case. Capture task acceptance, stale revision, retry,
+  cancellation/queue, memory requests and stacks if slow.
+  No app change until there is a matched failure. Preserve
+  the 88 still unseen cases for separate diagnosis and a final
+  complete run. Do not restart hours of tests blindly.
   **Long waits on the Mac.** The single simulator encountered prolonged
   memory pressure and around 52 min in the two stalled tests. The active
   session resumed after 53 min on a requested 302 s check. Use the native
