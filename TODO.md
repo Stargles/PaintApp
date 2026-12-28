@@ -344,6 +344,15 @@ The passing counts below do not measure feature completion.
   retained or requested memory in that interval. Check the
   unchanged isolate, earlier runs and prior app if necessary.
   Preserve both failures independently. No limit changes.
+  Isolated 170030 repeated the same two issues, 1,192.4 MiB
+  after the HSV tap and bar 2–3 at 30 s. Compare the two
+  actual trees and invocation settings used for the earlier
+  stroke check and these failures. Trace candidate ownership
+  of the memory just after the tap. Plan the smallest matched
+  control, accounting for cache and memory pressure. Prefer
+  existing markers. Any added diagnostic must be removable
+  and inactive in official tests. No product change until
+  the cause is demonstrated. See BUGS and the earlier report.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure

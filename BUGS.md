@@ -810,6 +810,13 @@ current 1,068.8 MiB. Server max 332.2 vs 450. The failed
 assertion was the 30 s deadline. Deadline census is later.
 Check attribution separately from that failure.
 Memory pressure warning. See ~/PaintWork/dec26-combined.
+Same-binary isolated 170030 also missed 30 s, bar 2–3,
+first clear at +37.63. App high 1,192.4 MiB first sampled
+at 388.86, after tap at 387.47 and before wait at 390.01.
+Server max 331.8 MiB. Both over limit only in app peak.
+Warning again. Media analysis had been flagged on the private
+simulator at 17:07:44 and at 17:08:56 UTC. Check timing
+before attributing either problem to the host.
 Dec 27, bc27a535, restored quick-stroke setup. Seven marks correct
 through Cut. Sole Debug Playcheck failure at 30.1 s, bar 3 still
 outstanding. First seen clear at the 33.6 s poll. The gap is the
