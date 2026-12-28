@@ -22,8 +22,8 @@ The 12-item list scrolled past the newest Share button.
 091226 isolated one recording passed. Run 091745 on f20783e1
 compiled both changed files then stopped before tests due
 to CPU load at boot. All 92 earlier static faults and
-67 recorder checks caught. Restore the 21 on the same binary
-after a short 16K slot, preserving CPU and memory checks.
+67 recorder checks caught. Run 092948 has the lane for all
+21 on the exact f20783e1 binary with cold-start sampling.
 Both brush arms failed only the same two first zoom samples.
 First zoom is visibly blockier than settled detail. 09:28
 small 1024² opens confirmed the early allocation on both

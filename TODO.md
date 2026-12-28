@@ -972,6 +972,8 @@ build and the pre-scheduler base, pictures compared).
   Startup runner prepared with three 15-second calm intervals,
   then original five samples. Verify zero tests on 091745 and
   match all binary hashes before and after. No service edits.
+  092948 started Dec 28 on the verified f20783e1 binary, with
+  no overlapping simulator or build and 73 GiB free.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -1811,6 +1813,13 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   a timeout. Confirm the old visual comparison separately. Hold
   larger sizes. Plan a bounded startup path from the first actual
   layout for empty and drawn scenes, respecting existing behavior.
+  The first ordinary bake can use the live vector renderer before
+  falling back to a detached renderer. An all-attempt block can
+  prevent the control itself. Separate the first refused walk,
+  require no grant or allocation for it, then allow the ordinary
+  1024² parent and worker requests to finish. Demand a completed
+  bake and visible blue ink. This does not establish safety on
+  a larger board. No app changes to make the probe pass.
   **Repeated edits, Dec 27.** On the 48cab21a editor base, exercise
   several edits, reopen the cached picture and force eviction within a
   small test directory. Compare files actually left on disk with the
