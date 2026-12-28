@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 8% at 02:44 UTC. AC power returned, 67% charging. One build
+Meter 9% at 03:03 UTC. On AC, 72% charging. One build
 or test at a time, occasional queue tables, clean throughout.
 Release controls 7/7. Combined 013651 stopped on pressure. In
 015554 logic had 2,073 passes and two expected skips. UI 01
@@ -15,9 +15,10 @@ passed 1/1 after staging. See ~/PaintWork/dec26-combined/NOTES.md.
 The normal pen-lift gesture on 227d5dac passed. After a real
 30,720-byte refusal both ends disappeared, all seven points white
 on lift. Refresh and both Undos correct. See BUGS and TODO 32.
-Continuation overlay reversed and simulator deleted. After-lift
-logic probes have the lane from 02:59 UTC. Reverse both before
-cleanup. Use a separate tmp/dec28-lift for the disappearing stroke.
+Continuation and both after-lift patches removed. 227d5dac clean.
+Controls 2/2. Held red six assertions plus five after lift. No
+candidates remain once scratch dies. See TODO 32. Isolated
+tmp/dec28-lift 4681c937 to fix the separate disappearing stroke.
 Next run 2,416 on 9856645b. Photo staging guards ready.
 Keep both old-code comparisons open. The 16K pen-lift and
 manual layer probes have runnable briefs. See TODO 32 and 20.

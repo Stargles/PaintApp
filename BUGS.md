@@ -15,6 +15,10 @@ edit and two Undos worked. Unforced control passed every stage.
 See ~/PaintWork/dec27-liftcontrol/NOTES.md and TODO 32. Preserve
 both complete gestures and the measured memory refusal. No claim
 of lost saved artwork or exposure on the installed build.
+StrokeScratch stops accepting dabs after one refused allocation.
+The stroke walk continues consuming samples, but the live view
+clears and no preview survives lift. Check partial and repeated
+refusals, semitransparent overlaps, cancellation and Undo.
 
 ## Temporary combined simulator lacked the vertical photo tip — Dec 28
 

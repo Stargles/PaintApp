@@ -44,6 +44,10 @@ and current results. Review actual ownership before deleting anything.
 The Dec 9 base and Dec 7 comparison worktrees account for the two
 large older build folders. Retain them. The Dec 9 checkout contains
 an uncommitted benchmark. No old comparison or user files removed.
+Dec 28, 03:00 UTC. The worker-capacity hook can pass with nonzero
+swap. Added a separate fail-closed check to the PM launch command
+per TESTING.md. At 3,460 MiB it refused a new worker. Continue
+with active workers only. Keep one build or test at a time.
 
 **Dec 26 morning, Kevin.** Keep the progress table frank about the distance to all
 features working, regressions checked, and a verified build on the iPad. Distinguish
@@ -2048,9 +2052,20 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   native image providers and last version removal. The held group
   outlives its scratch and can also be held by a stream. An initial
   pressure-after-lift test and a separate real file observer apply
-  and reverse exactly on 227d5dac. Both unbuilt. Use them only
-  after removing the independent gesture probe. Preserve the six
-  original failures and look for reads or file removal on touch.
+  and reverse exactly on 227d5dac. Dec 28 03:03 UTC, after
+  reversing the independent gesture probe, both controls passed.
+  Original six failures reproduced and the after-lift case failed
+  five checks. No spill candidates left once scratch dies. Still
+  2,383,872 source bytes held and the full working request failed.
+  No disk copies, reads or writes in that case. Existing picture
+  remained exact, retirement released the source. Original case
+  wrote 36 files off main and removed 36 on main. Two-version
+  control did two writes, four reads and two removals off main.
+  Dense control made 72 writes and removals synchronously on main.
+  These are fixture traces, no scheduler job. Both overlays
+  reversed, private simulator and build removed. See
+  ~/PaintWork/dec27-liftcontrol/NOTES.md. Investigate retained
+  versions and scheduler recovery separately from missing ink.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
   tmp/dec26-scratch, find a bounded way to trigger and observe a
   genuine allocation refusal partway through a real editor stroke.
@@ -2108,6 +2123,17 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   as cancellation and budget. No retry loop on touch or broad
   allocation. Keep the independent held-source issue visible.
   No change to the public max or the release candidate.
+  tmp/dec28-lift starts at 4681c937. All 105 commits replayed on
+  origin/main with original IDs in the messages. Every file matches
+  227d5dac except HANDOFF, TODO and BUGS. Work source only while
+  the native slot runs the combined checks.
+  The first refused allocation leaves StrokeScratch in a failed
+  state. The live walk consumes samples while the preview becomes
+  unavailable. Keep the model authoritative. Test ordered progress
+  across a partially drawn dab without doubling opacity. Repeated
+  refusals must keep the previous valid prefix until replacement,
+  remove it on retirement or cancellation, retain bounded memory
+  and avoid a touch-path retry loop. Include the last moving sample.
   **Current-size brush check, Dec 27.** On tmp/dec26-liveboard
   0ac02cc7 isolates the first edit on a 64² surface after a spill,
   at zero and offset positions. Proposed 38afbdd7 removes the second
