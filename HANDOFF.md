@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 95% at 20:48 UTC. AC attached, 80%. One build
+Meter 96% at 20:55 UTC. AC attached, 80%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
@@ -18,11 +18,18 @@ pictures. Bar 2–3 at the original 30s limit, first clear at
 35.6 s. Later steps never ran. All deliberate faults
 caught in hsv-combined-faults-20261228T202554. Six positives
 passed, 12 logic and two picture faults failed as intended.
-Six-frame tile measurement 204048, bbe47785. Compiled
-and restored source, no test started. Warmup pressure
-warning persisted, slot released. Reuse verified binaries
-on a fresh private simulator once healthy. Small before
-5000². See ~/PaintWork/dec28-hsv/hsv-tile-probe-prepared.
+Six-frame tile measurement compiled 204048. Both that run
+and unchanged reuse 205011 stopped on persistent pressure
+during warmup. Zero small or large tests ran. Source clean,
+hashes checked, simulators removed. No further boot loop.
+After reset and fresh guards, run from PaintApp-dec28-hsv
+`bash ~/PaintWork/dec28-hsv/run-hsv-tile-probe-reuse.sh`.
+See ~/PaintWork/dec28-hsv/hsv-tile-probe-prepared for the
+exact partial and whole-file checks. Keep builds 115543,
+190457, 195302 and 204048. Dry integration bbe47785 with
+1f14279f on main clean, 53 commits from 62f65a6f and
+86 files. App and test tree identical, main records exact.
+No branches moved. Recheck at actual integration.
 No validity change or full repeat. Keep the original guard.
 No new long run at 97%. Check the shared meter first.
 

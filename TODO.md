@@ -471,9 +471,12 @@ The passing counts below do not measure feature completion.
   against independently drawn references. Prove changed
   pixels cannot share stale keys. Stop if old artwork is
   unavailable to the store. Relate the result to 192 and 32.
-  Tile probe built 204048 on bbe47785 but no test reached.
-  Elevated pressure on five warm samples. Reuse the verified
-  binaries on a fresh simulator only after a healthy guard.
+  Built 204048 and checked again 205011 on identical bbe47785
+  binaries. Pressure 2 throughout both warmups, zero tests
+  launched. Clean private teardown. Do not loop the boot.
+  After the reset and healthy guard, reuse the exact compiled
+  diagnostic with the command in HANDOFF. Verify 53 commits
+  off 62f65a6f, same application and tests before any merge.
   Measurement only. No product or grade validity changes,
   no bounding effects without the required device evidence.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
