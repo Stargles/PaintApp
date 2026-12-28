@@ -663,6 +663,20 @@ build and the pre-scheduler base, pictures compared).
   run ending 20261228T013651, one build with 14 ordinary groups.
   Before launch no builds or booted simulators, 93.71% CPU idle
   and 79 GiB free. Do not use any other native job during this run.
+  First attempt 20261228T013651 stopped before UI 01. Logic
+  matched 2,075/2,075 with 2,073 passed and two expected skips.
+  The Mac reported pressure 2 despite 85.65% idle and 44% memory.
+  The monitor had stopped simulator media analysis twice. Pressure
+  returned to normal after simulator removal. On battery from at
+  least 01:50 UTC at 80%. Kevin notified. Preserve the incomplete
+  result and fix the temporary runner to recover at safe boundaries.
+  Keep one serial hold and all original thresholds, classes, ordering,
+  lints and evidence. On a warning between groups allow a bounded
+  recovery, shutting down only the idle owned simulator if necessary.
+  Verify normal conditions again before advancing. Stop on critical
+  pressure, persistent overload or any real failure. Check guards
+  before the restart. The interrupted result cannot count toward a
+  full pass. No product or release script changes.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
