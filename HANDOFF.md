@@ -5,9 +5,11 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 3% at 01:35 UTC. Single build or test at a time, occasional
-whole-queue tables and cleanup throughout. Clean Release controls
-passed 7/7. Combined run 20261228T013651 on 9856645b is active.
+Meter 5% at 01:56 UTC, Mac 80% on battery. One build or test at a
+time, occasional queue tables, clean throughout. Release controls
+passed 7/7. Combined 013651 stopped after 2,073 passes and two
+expected skips when pressure reached 2. No UI started. Fresh
+20261228T015554 run on 9856645b with boundary recovery active.
 Check ~/PaintWork/dec26-combined before resuming. Do not disturb
 the tree or start a second native job. Reconcile all 2,416 IDs.
 Keep both old-code comparisons open. The 16K pen-lift and

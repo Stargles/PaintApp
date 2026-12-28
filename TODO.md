@@ -41,6 +41,9 @@ Dec 28, check the older PaintWork build folders for material that can be safely
 reclaimed after earlier sessions. Limit to disposable build products. Preserve
 all evidence, active work, installed and comparison builds, tools, user content
 and current results. Review actual ownership before deleting anything.
+The Dec 9 base and Dec 7 comparison worktrees account for the two
+large older build folders. Retain them. The Dec 9 checkout contains
+an uncommitted benchmark. No old comparison or user files removed.
 
 **Dec 26 morning, Kevin.** Keep the progress table frank about the distance to all
 features working, regressions checked, and a verified build on the iPad. Distinguish
@@ -687,6 +690,13 @@ build and the pre-scheduler base, pictures compared).
   pressure, persistent overload or any real failure. Check guards
   before the restart. The interrupted result cannot count toward a
   full pass. No product or release script changes.
+  Temporary runner now checks seven pressure classes and passed
+  16 offline cases including lost ownership, active work and stop
+  during recovery. One simulator and lock, bounded recovery only
+  after a complete group. Original thresholds unchanged. First
+  1.1 GiB derived build removed. A fresh complete run started at
+  01:55:54 UTC under 20261228T015554. 91.63% idle, pressure 1 and
+  80% on battery. No results borrowed from the first run.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
