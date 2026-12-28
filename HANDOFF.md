@@ -5,15 +5,13 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 18% at 04:51 UTC. AC attached, 80% battery. One build
+Meter 19% at 05:00 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
-The native lane belongs to the restored four CuttingModes tests
-on tmp/dec26-combined 43b8769d. All ten deliberate mistakes caught
-in 043833, source restored. See ~/PaintWork/dec26-combined/
-CUT-PREVIEW-VERIFY.md. Verify the clean binary and all four.
-Next the brush worker gets one diagnostic, then resume combined checks.
+The brush worker has the native slot from 05:00 UTC for one
+diagnostic on 9c90cc96. Verify its temporary patch is reversed.
+Then run the full six topics on tmp/dec26-combined 43b8769d.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
 passed and two expected skips. UI 01 passed 23/23 and UI 02 passed
@@ -22,7 +20,9 @@ image. UI 03 passed 28/29. The live Cut check counted one replacement
 for one crossing. Both videos showed a visible cut before lift.
 43b8769d changes only the test. With three crossings, Cut updated
 six times and To Cross three. 4/4, all five pictures and both Undos
-checked. Preserve the >1 check. No credit from an incomplete run.
+checked. Ten deliberate errors caught by intended assertions,
+restored binary verified, 4/4 passed. Cut updated nine times,
+To Cross three. No credit from an incomplete run.
 See ~/PaintWork/dec26-combined/NOTES.md before restarting.
 
 **16K.** Keep the public max at 5000. tmp/dec28-brushjoin 9c90cc96

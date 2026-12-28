@@ -52,6 +52,11 @@ Use the private test device and the existing local tools alone.
 No service changes on the Mac or physical iPad. Verify load has
 returned to normal before the next build or test. Keep the
 production build, Photos workflows and official gate unchanged.
+At boot the 045154 private simulator reported disabled for the
+three intended user and system labels, no running process. Later
+the watcher twice saw the same analysis service at 452% and
+514%. The reason for the later activation remains open. No
+service change. See the recorded analysis-status.log.
 Dec 28, 03:00 UTC. The worker-capacity hook can pass with nonzero
 swap. Added a separate fail-closed check to the PM launch command
 per TESTING.md. At 3,460 MiB it refused a new worker. Continue
@@ -825,7 +830,13 @@ build and the pre-scheduler base, pictures compared).
   Off-center, missed and hidden ink, both omitted Undos, wrong
   mode, wrong tool, width and eraser-size checks all failed as
   intended. Restored the test source from its pinned bytes before
-  launching the compiled error cases. Clean class run pending.
+  launching the compiled error cases. 045154 restored clean
+  build verified the absence of all ten temporary names. 4/4
+  passed. Cut updated nine times and To Cross three, no base
+  renders or regressions in either trace. Five inspected pictures
+  confirmed both modes and Undo. No product change. Remove old
+  build products and rerun all six topics, clean 43b8769d, no
+  partial reuse, after the one brush diagnostic.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
