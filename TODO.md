@@ -476,10 +476,12 @@ The passing counts below do not measure feature completion.
   launched. Clean private teardown. Do not loop the boot.
   After cleanup available memory recovered from 60% to
   65% and swap used fell by nearly 1 GiB to 2,551 MiB.
-  If that improvement holds, make one guarded attempt from
-  the compiled diagnostic with the same limits. No rebuild.
-  Keep hashes, small before large, stop on a pressure
-  refusal. No new long run at 97%. See HANDOFF for command.
+  Final guarded use 205935 after cleanup reached normal
+  pressure only at the last sample, 2/2/2/2/1. Two consecutive
+  healthy samples required. No test ran. All binary checksums
+  matched and the private simulator was deleted. Keep compiled
+  diagnostics, do not repeat while the host remains marginal.
+  No new long run at 97%. See HANDOFF for the next command.
   Measurement only. No product or grade validity changes,
   no bounding effects without the required device evidence.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
