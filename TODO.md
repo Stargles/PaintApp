@@ -750,6 +750,9 @@ build and the pre-scheduler base, pictures compared).
   Dec 28 03:05:27 UTC. After cooldown, fresh run 030527 started on
   9856645b. One slot, six topics, 2,416 IDs. No prior test credit.
   Brush recovery stays on tmp/dec28-lift, no build until release.
+  Debug build passed with both UI lints and no duplicate project
+  IDs. 2,075 expected logic cases accounted for, 2,073 passed,
+  two expected skips. UI 01 started 03:21:38 on the same slot.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -2082,6 +2085,10 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   borrowed memory or full sheet. Test with both temporary traces
   removed. Keep the disappearing stroke change separate and the
   release branch untouched. See ~/PaintWork/dec28-brush-recovery.
+  d3840888 adds the exact second failing test without a file
+  observer. Retain immutable paper and plain versions and live
+  stream identity. Check bounds and accounting for any fit image
+  and prove no stale display or cleanup on the main thread.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
   tmp/dec26-scratch, find a bounded way to trigger and observe a
   genuine allocation refusal partway through a real editor stroke.
@@ -2156,6 +2163,10 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Run both arms, persistent refusal, a partial dab, edit and Undo,
   retirement, overflow and the existing controls. Verify exact
   pixels and mutation checks before combining with other changes.
+  18ce9c65 limits the first recovered image to resident, unspilled
+  data. See 35a71b47:NOTES.md for the eight initial cases and the
+  follow-up classes. Static checks passed. No native run. Verify
+  concurrent spill versus the last file release with actual traces.
   **Current-size brush check, Dec 27.** On tmp/dec26-liveboard
   0ac02cc7 isolates the first edit on a 64² surface after a spill,
   at zero and offset positions. Proposed 38afbdd7 removes the second

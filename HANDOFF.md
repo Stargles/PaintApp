@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 9% at 03:05 UTC. On AC, 73% charging. One build
+Meter 10% at 03:22 UTC. On AC, 78% charging. One build
 or test at a time, occasional queue tables, clean throughout.
 Release controls 7/7. Combined 013651 stopped on pressure. In
 015554 logic had 2,073 passes and two expected skips. UI 01
@@ -17,14 +17,17 @@ The normal pen-lift gesture on 227d5dac passed. After a real
 on lift. Refresh and both Undos correct. See BUGS and TODO 32.
 Continuation and both after-lift patches removed. 227d5dac clean.
 Controls 2/2. Held red six assertions plus five after lift. No
-candidates remain once scratch dies. See TODO 32. Isolated
-tmp/dec28-lift 4681c937 to fix the separate disappearing stroke.
+candidates remain once scratch dies. See TODO 32. 35a71b47 on
+tmp/dec28-lift has a candidate and eight initial checks to run.
+tmp/dec28-held d3840888 includes the second failing case. Both
+start at 4681c937, identical to 227d5dac except three records.
 Fresh 030527 on 9856645b has the only native slot. See
 ~/PaintWork/dec26-combined/NOTES.md before any restart. 2,416
-checks in one hold. Require the staged black tip before UI 02.
-Keep tmp/dec28-lift source-only until this lane is clear.
-Keep both old-code comparisons open. The 16K pen-lift and
-manual layer probes have runnable briefs. See TODO 32 and 20.
+checks in one hold. Logic 2,073 passed, two expected skips.
+UI 01 from 03:21 UTC. Require the staged black tip before UI 02.
+Keep both experimental brush worktrees source-only during this.
+Keep both old-code comparisons open. For the manual layer
+recording experiment see TODO 20 and fidelity/paper.
 Latest confirmed origin/main 62de2409. Only records changed on local main
 since sync. Push failed with Keychain unavailable (-25291). Keep local
 commits and retry when credentials are back, without repeated prompts.
