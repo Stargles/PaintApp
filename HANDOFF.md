@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 81% at 17:49 UTC. AC attached, 50%. One build
+Meter 81% at 18:03 UTC. AC attached, 54%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -37,17 +37,21 @@ bar 2–3 still up at 30s, first clear at +37.63s. Host
 warning again. No precise finish or proof of cause.
 Undo 171541 matched live and landed at the first Undo.
 2/2 passed, pictures verified, delays finite, no stall.
-Both workers were on frame two at the tap. Check frame
-one accepted by the worker at Undo. Original red open.
+The active job was frame two in each case. Exact frame-one
+control now granted from stroke-undo-exact-prepared. Keep
+the matching key, cancellation and 400s deadline.
 Matched HSV candidate red on the same bar 2–3. App peak
 1,227.6 MiB at +2.89s after commit during the live pair.
 Pair finished +5.249, first bake +5.251, final land
 +39.381. Six frames spent 33.79s composing, room and
 writes small. No incoming host event. Simultaneous memory
-grants do not show concurrent work. Control on bc27a535
-now running on the same test. See HSV-CONTROL-REVIEW.md
-in ~/PaintWork/dec26-combined. Exact Undo overlay ready
-under stroke-undo-exact-prepared, no launch yet.
+grants do not show concurrent work. Control bc27a535 red
+too, +37.185s from commit. Earlier Fill peak 1,142.1.
+Brush readbacks, pressure samples and zoom cache differed.
+Do not assign a cause yet. Both traces classified serial by
+hsv-control-prepared/execution-overlap.py with negative
+controls. See ~/PaintWork/dec26-combined. Scoped clean
+authorized on spent comparison DD with evidence retained.
 Do not start a full repeat before the cause is checked.
 Do not reuse result counts from an incomplete run.
 Preserve all remaining evidence. See TODO re cleanup.

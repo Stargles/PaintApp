@@ -823,6 +823,18 @@ Server max 331.8 MiB. Both over limit only in app peak.
 Warning again. Media analysis had been flagged on the private
 simulator at 17:07:44 and at 17:08:56 UTC. Check timing
 before attributing either problem to the host.
+Dec 28 paired diagnostic. With the current Playcheck on
+both, ee296af8 ended at +39.381s and the four prior app
+files from bc27a535 at +37.185s, timed from grade commit.
+The new app peaked at 1,227.6 MiB during live rendering,
+before any of the six frame jobs. The old app's peak was
+1,142.1 during Fill. Both had clean pictures and six marks.
+Early brush values and cache residency differed. This rules
+out a new deadline failure unique to ee296af8. It does not
+clear the excess memory or identify the source of the rise.
+See ~/PaintWork/dec26-combined/HSV-CONTROL-REVIEW.md and
+the two matched runs. The first diagnostic build failed on
+a trace-only autoclosure. Both use the same corrected logger.
 Dec 27, bc27a535, restored quick-stroke setup. Seven marks correct
 through Cut. Sole Debug Playcheck failure at 30.1 s, bar 3 still
 outstanding. First seen clear at the 33.6 s poll. The gap is the

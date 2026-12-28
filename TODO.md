@@ -371,6 +371,19 @@ The passing counts below do not measure feature completion.
   The current trace peaked while making the live answer,
   before all six frame bakes. Trace the live answer's own
   retained bytes and the later cost of drawing each frame.
+  The older code missed the deadline too, yet its app peak
+  was in Fill at 1,142.1 MiB. See PERFORMANCE §42, §39.5
+  and the matched reports. Current live preview peak was
+  larger in all three runs. Cache residency and quick strokes
+  varied, despite the same gestures. Isolate what changed in
+  the live preview path. Reproduce the memory excess with a
+  deterministic drawing or show why the real setup is needed.
+  Compare identical artwork, starting cache, pressure and
+  actual presentation. Check ownership and strip grants, then
+  test the smallest change that attacks a demonstrated cause.
+  Keep the timing issue separate. Count per-frame operations
+  and unchanged pixels before choosing a cost reduction.
+  Respect 192 and its device and picture requirements.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
