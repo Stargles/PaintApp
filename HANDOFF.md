@@ -25,7 +25,9 @@ native work. Reconcile actual IDs before integration.
 Logic complete 2,073 passed, two expected skips. UI 01 in
 progress on original hold after the owned idle restart.
 16K 095656 old presenter control 1/1 with first zoom 15/10
-versus new 134/119, same transform. New visible regression
+versus new 134/119, same transform. Preserve available detail
+while respecting the Dec 6 soft-then-sharp rule for missing
+tiles. See TODO 32. The jagged first stroke is a visible change
 in experimental brush only. Keep both thresholds. Cold startup
 1024² did allocate all three before layout. Narrow refusal
 095256 passed including a real later picture. Source only now
@@ -33,7 +35,7 @@ on tmp/dec28-startup (4681c937 + test revision 9a30184e).
 The offline checker on real traces found blank pair/bake at
 3/10, window 21. Drawn pair/native/bake at 3/8/15, window 27.
 Ten perturbations exercised the checks. No new XCUITest run yet.
-b449f3f3 provisional change, unbuilt. Owner layout drives the
+b449f3f3 then f67c3750, unbuilt. The real layout drives the
 current window, real session identity and current drawing.
 Review scope before native tests. Use
 ~/PaintWork/dec28-startup/NOTES.md for red then green.

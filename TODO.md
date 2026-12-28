@@ -2295,6 +2295,19 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   behaved the same. Kevin shown old, temporary and settled
   real pixels from legacy-20261228T095656-comparison.
   Retain the original sharpness checks for both transitions.
+  Dec 6 Q2 in docs/VIEWPORT_RENDER.md allows a slightly soft
+  picture immediately while genuinely unavailable detail loads.
+  Q3 covers invisible differences at distant zoom. Preserve
+  detail already available on the ordinary 2048² drawing. Do
+  not generalize a fixture threshold into a requirement to
+  wait, block touch or retain the whole drawing.
+  Compare a bounded way to reuse sharp visible pixels before
+  evicting the source. Price all presentation memory and choose
+  by device and view, preserving both strict tests, first pan
+  and exact complete replacement. Check the no-room and cold
+  case separately, including timing, transient jagged edges
+  and the installed look. No uncharged copy, main-thread I/O,
+  new global allowance, test change or product change yet.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing
