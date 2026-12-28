@@ -922,6 +922,12 @@ build and the pre-scheduler base, pictures compared).
   unchanged 74-ID remainder. Use only a private simulator.
   516b1658 affects only four test files. Reconcile the class
   runs and the actual combined plan after the helper change.
+  084444 updated all four test files and the test binary.
+  Same app source. 21 controls together, 2 SceneRecording, 3
+  FlightRecorder, 5 InteractionHitch and 11 TopBarMenus.
+  A dry integration with 6400e81d retained all 83 non-record
+  changes including the four corrected tests, no conflicts.
+  Candidate app matches 9856645b. No branches moved.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -2395,6 +2401,20 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   ink and projection, nearby profiles and whether the target was
   ready. Preserve the threshold. Use matched pressure and normal
   pictures at the same pose if needed. No inferred visual fix.
+  The exact physical pixel at (1765,334) was 134. Right neighbor
+  23 and darkest nearby 3. All 770 zoom columns and 1,150 fit
+  columns had dark ink. No established seam or missing column.
+  Compare on a temporary two-arm diagnostic, matching gesture,
+  actual pose and displayed level. Force pressure in just one.
+  Trace displayed cover, previous detail, landing, coverage and
+  real source for each sample, continue past a mismatch to see
+  pan and Undo. Preserve the original strict single-pixel check
+  and all other assertions. No softer or altered production image.
+  32e1102a reversible held-ab-diagnostic.patch prepared. See
+  ~/PaintWork/dec28-brushjoin/replay-20261228T043017.md and
+  focused-plan.py --held-ab. Run the two cold launches, verify
+  actual exposure and matched pose before comparing first zoom,
+  accepted detail and Undo. Reverse exactly, no release change.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing
