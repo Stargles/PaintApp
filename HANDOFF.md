@@ -5,11 +5,14 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 58% at 11:41 UTC. AC attached, 80% battery. One build
+Meter 59% at 11:55 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
 tmp/dec26-combined ee296af8. No app change from 9856645b.
+Run 115543 holds the only native slot for 2,455 checks,
+nine expected opt-in skips. Never launch concurrently.
+Preserve prior build after cleanup rejection, see TODO.
 Current test-only revisions include 43b8769d Cut, 516b1658
 and f20783e1 recording and cfc96356 / ee296af8 slider.
 051941 stopped on Settings. Added three calls, corrected
@@ -21,9 +24,12 @@ expected skips, UI 01 22/23. Precise near-tie slider stopped
 at visible 52%, same travel repeated 17 times. Isolated pass.
 Actual near-tie passed at .498 with 5 unique attempts.
 Four pictures correct. All nine deliberate faults caught.
-Verify staged
-strict-text caller using only the synthetic 75365af5 project.
-Then full 2,455 including all 2,419 plus four classes, 36 IDs,
+Strict-text 1/1 at the real brush size slider. Verified the
+original two strokes, damage warning and Versions restore.
+The external after-run file check refused a changed container
+path after XCTest reinstall. No post-run file receipt. The
+pre-stage digest, exact unskipped result and photos survived.
+Now full 2,455 including all 2,419 plus four classes, 36 IDs,
 six staged-only. Full release selector 724 selected of 727 UI.
 Runtime skips count in the result, report them separately.
 Do not combine partial runs. Dry integration of ee296af8 with

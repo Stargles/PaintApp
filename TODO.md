@@ -41,6 +41,10 @@ Dec 28, check the older PaintWork build folders for material that can be safely
 reclaimed after earlier sessions. Limit to disposable build products. Preserve
 all evidence, active work, installed and comparison builds, tools, user content
 and current results. Review actual ownership before deleting anything.
+An attempted cleanup of the superseded slider build was
+rejected by automatic review. Retain it during the full run.
+Check its exact path and reason, use supported cleanup only
+for verified disposable outputs. No forced deletion.
 The Dec 9 base and Dec 7 comparison worktrees account for the two
 large older build folders. Retain them. The Dec 9 checkout contains
 an uncommitted benchmark. No old comparison or user files removed.
@@ -1645,6 +1649,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   work and tests for Hide, brush origin, layer order and
   post-layout drawing. No edits to tested branches, no
   merging of experimental features into the release.
+  Keep the cold branch separate. It depends on the previously
+  unshipped viewport and export changes. Preserve both Hide
+  protections, raster-origin and eviction tests, and make
+  retiring a pending upper/lower layer safe before combining.
+  Rehearse both actual startup and layer changes on the same
+  later candidate. Do not rely on clean textual merges.
   **Half resolution after reopening, Dec 28.** In the additional
   comparison the blue edge crossed a sampling threshold three pixels earlier
   than before closing on c1728b66. Check the displayed level,
