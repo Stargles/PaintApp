@@ -100,6 +100,10 @@ Dec 28, 03:00 UTC. The worker-capacity hook can pass with nonzero
 swap. Added a separate fail-closed check to the PM launch command
 per TESTING.md. At 3,460 MiB it refused a new worker. Continue
 with active workers only. Keep one build or test at a time.
+At 23:45 UTC after the restart no workers remained. Stable
+2,383 MiB of parked swap at idle. Asked Kevin whether to
+allow source-only work with stationary swap and all other
+checks passing. Pending answer. Retain the rule meanwhile.
 
 **Dec 26 morning, Kevin.** Keep the progress table frank about the distance to all
 features working, regressions checked, and a verified build on the iPad. Distinguish
@@ -495,7 +499,12 @@ The passing counts below do not measure feature completion.
   healthy samples required. No test ran. All binary checksums
   matched and the private simulator was deleted. Keep compiled
   diagnostics, do not repeat while the host remains marginal.
-  No new long run at 97%. See HANDOFF for the next command.
+  No new long run at 97%. After reset, 234421 recorded
+  2/2/2/2/2 at startup despite 72–94% CPU idle. Stopped
+  before either case, simulator deleted, app, tests and
+  source fingerprints unchanged. Investigate cold-start
+  pressure separately before reusing this diagnostic.
+  Keep both healthy samples and the original deadlines.
   Measurement only. No product or grade validity changes,
   no bounding effects without the required device evidence.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the

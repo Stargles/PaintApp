@@ -7,6 +7,14 @@ going. Verified 99% → 0%. Another reset expected tomorrow.
 Continue through the next window, checkpoint as work lands.
 AC attached at 80%, 36 W and 62 GiB free at the reset.
 One build or test at a time, occasional whole-queue tables.
+The 23:44 UTC cold boot stopped before either measurement.
+Do not repeat it unchanged. No workers survived the app
+restart. A source-only exception for stable parked swap is
+pending Kevin's answer. No exception for native workloads.
+Next independent check is TODO 32's guarded export from
+prepared tiles at 16,383 × 8,193. Follow the exact sequence
+in ~/PaintWork/dec26-liveboard/square/NOTES.md, only proceeding
+to a square after reviewing midpoint pixels and peak usage.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
 which has the exact app and tests of tmp/dec26-combined
@@ -24,9 +32,10 @@ After cleanup free memory improved and swap fell ~1 GiB.
 Final 205935 still stopped at 2/2/2/2/1 pressure. One
 healthy sample, two required. No measurement, no simulator
 left. All hashes and the clean bbe47785 tree verified.
-Do not reboot repeatedly. On a recovered host after reset
-and fresh capacity guard run from PaintApp-dec28-hsv
-`bash ~/PaintWork/dec28-hsv/run-hsv-tile-probe-reuse.sh`.
+After reset 234421 still 2/2/2/2/2, no tests. Verified
+binary and source hashes, private simulator removed. Next
+investigate the startup pressure separately before reusing
+`~/PaintWork/dec28-hsv/run-hsv-tile-probe-reuse.sh`.
 See ~/PaintWork/dec28-hsv/hsv-tile-probe-prepared for the
 exact partial and whole-file checks. Keep builds 115543,
 190457, 195302 and 204048. Dry integration bbe47785 with
