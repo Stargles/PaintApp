@@ -10,7 +10,11 @@ comments still cite.
 Run 105011 on f20783e1 in UI 01. The fading and merging case
 failed after 203 seconds, attempting a layer opacity of 0.5
 within 0.005. The same group passed on the preceding binary.
-Review the full drag readings and pictures before classifying.
+The actual control showed 52%. Seven distinct distances in 24
+probes. A below-target reading at 42.5 pt and above-target
+reading at 41.5 pt inverted the interval. Then the test sent
+41.5 pt repeatedly. Earlier passes landed at 41 and 43.5 pt.
+Isolate, replay these traces and check every helper caller.
 Preserve the exact gesture outcome and both colour winners.
 
 ## Record my actions not found during the layer-stack check — Dec 28

@@ -715,6 +715,20 @@ build and the pre-scheduler base, pictures compared).
   fault. Require proof, controls and a reconciled final run.
   Check for remaining shared setup failures before committing
   hours to a fresh combined hold.
+  The failing driver chose the same 41.5-point drag 18
+  times after observations crossed in the wrong order.
+  Both earlier passes used a different travel. Preserve
+  these traces and reject duplicate probes and inverted
+  brackets. Keep the existing 24-probe limit, actual clamp,
+  opacity and drawn results. Cover every direct and indirect
+  caller in the final plan. No app change.
+  Original method passed alone. Correct only the horizontal
+  test driver and retain the failing trace plus boundary,
+  duplicate, inverted, clamp and probe-count controls. Keep
+  the existing caller order and add all four uncovered classes,
+  FillMend, GalleryRecovery, InterpolationOwnerKeys and
+  OptionsPanel. Reconcile all 36 additional cases, including
+  any simulator prerequisites, then the complete final run.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from

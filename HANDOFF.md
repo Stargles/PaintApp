@@ -28,10 +28,11 @@ started. The new initial-boot guard covers this step, with
 68 pressure, 46 staging and 15 asset cases passing, including
 the actual 2.3% case. One import only. Removed 1.1 GiB build.
 Run 105011, same f20783e1 source, logic passed 2,073 plus
-two expected skips. UI 01 near-tie opacity setup failed in
-203s. Reconcile and preserve the 23, then isolate on verified
-unchanged binaries after the Mac recovers. See TODO and
-~/PaintWork/dec26-combined/NOTES.md. Other work source only.
+two expected skips. UI 01 was 22/23. Near-tie opacity setup
+ended at 52% in 203s. Actual driver repeated the same probe
+17 times. Same-binary isolate passed. Fix the test probe
+selection and include four more complete caller classes.
+See TODO and ~/PaintWork/dec26-combined/NOTES.md.
 16K 095656 old presenter control 1/1 on the 5000² single
 frame with a 2048×1580 viewport. First zoom 15/10
 versus new 134/119, same transform. Preserve available detail
@@ -54,7 +55,9 @@ stroke and Undo green, resolution change not reached. Check
 actual source before changing the test. No broad or large test.
 c1728b66 corrects test attribution at host binding and request
 mint, plus six source controls. Match the red overlay and
-green exactly on the next focused run. Unbuilt. See
+green in the 11:27 UTC focused run. Startup has the sole
+native lane. Supported-size safety probe staged separately
+in reopen-5000-allocation-guard.md. No large run. See
 ~/PaintWork/dec28-startup/NOTES.md.
 See ~/PaintWork/dec28-brushjoin/NOTES.md. Review actual
 display tile costs per held-sharpness-design.md before edits.
