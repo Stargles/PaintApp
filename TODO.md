@@ -23,6 +23,8 @@ At 16:15 UTC the Mac switched to battery, 76% and falling, no
 adapter. Kevin notified. Monitor charge at test boundaries. Keep
 focused checks going while safe. Check external power before
 starting the next multi-hour run. No system power changes.
+Battery reached 34%, Kevin notified. 36 W returned, 36%
+and charging at 17:14 UTC. Resume serial verification.
 
 **Dec 26, Kevin resumed the handoff.** Continue the five Dec 23 branches, check the two iPad
 reports in 20 and 32 against the installed build and the current work, and give occasional

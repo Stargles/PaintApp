@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 79% at 17:11 UTC. On battery, 34%. One build
+Meter 79% at 17:14 UTC. AC attached, 36%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -35,11 +35,10 @@ left, logs retained and current hashes intact. Isolated
 Playcheck 170030 failed too. 1,192.4 MiB just after HSV,
 bar 2–3 still up at 30s, first clear at +37.63s. Host
 warning again. No precise finish or proof of cause.
-Battery 34%, disconnected, Kevin notified. No simulator.
-First compare both HSV traces and previous app provenance.
-Confirm power before heavy work.
-Then match the two Undo timings. Pending and finished
-controls with finite delay prepared in stroke-undo-prepared.
+36 W charging confirmed. Sole lane granted for the matched
+Undo experiment from stroke-undo-prepared. One build, one
+private slot. Separate offline comparison of HSV app and
+fixture history in progress. No product edits yet.
 Confirm the phase when Undo runs. Separate artificial time
 in the trace while keeping the original 400s wall limit.
 Do not start a full repeat before the cause is checked.
