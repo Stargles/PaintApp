@@ -364,6 +364,13 @@ The passing counts below do not measure feature completion.
   API. Use its previous file in both diagnostic builds only.
   Keep that test in the complete suite. Preserve images,
   original time and memory limits and byte-for-byte restore.
+  Report actual execution separately from charged resources.
+  Add a report guard requiring matched start/end events for a
+  claim of simultaneous execution. Exercise serial, missing
+  and overlapping samples. A shared peak alone is insufficient.
+  The current trace peaked while making the live answer,
+  before all six frame bakes. Trace the live answer's own
+  retained bytes and the later cost of drawing each frame.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure

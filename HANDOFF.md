@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 80% at 17:30 UTC. AC attached, 42%. One build
+Meter 81% at 17:49 UTC. AC attached, 50%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -39,10 +39,15 @@ Undo 171541 matched live and landed at the first Undo.
 2/2 passed, pictures verified, delays finite, no stall.
 Both workers were on frame two at the tap. Check frame
 one accepted by the worker at Undo. Original red open.
-Sole lane granted for a diagnostic HSV pair from ee296af8
-vs bc27a535. Product delta is four files. No direct switch
-of the selected vector layer. See TODO and HSV-CONTROL-REVIEW.md
-in ~/PaintWork/dec26-combined for symmetric test build.
+Matched HSV candidate red on the same bar 2–3. App peak
+1,227.6 MiB at +2.89s after commit during the live pair.
+Pair finished +5.249, first bake +5.251, final land
++39.381. Six frames spent 33.79s composing, room and
+writes small. No incoming host event. Simultaneous memory
+grants do not show concurrent work. Control on bc27a535
+now running on the same test. See HSV-CONTROL-REVIEW.md
+in ~/PaintWork/dec26-combined. Exact Undo overlay ready
+under stroke-undo-exact-prepared, no launch yet.
 Do not start a full repeat before the cause is checked.
 Do not reuse result counts from an incomplete run.
 Preserve all remaining evidence. See TODO re cleanup.
