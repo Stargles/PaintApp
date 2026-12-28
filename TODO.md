@@ -451,6 +451,18 @@ The passing counts below do not measure feature completion.
   read at 35.6 s. Later steps unrun. Verify transfer, strip
   and drawing faults. Address the actual serial cost without
   weakening the timing, picture or memory assertions.
+  Dec 28. For that six-frame delay measure real reuse before
+  considering a change. See ~/PaintWork/dec28-hsv/HSV-SIX-FRAME-NEXT.md.
+  Small fixture first. Then use the same 5000² six-frame
+  shape as Playcheck and the actual frame store. Compare
+  Normal, neutral HSV, a visible adjustment and return to
+  Normal. Count eligible and actually reused tiles, jobs and
+  strips. Verify stored pictures at full and half resolution
+  against independently drawn references. Prove changed
+  pixels cannot share stale keys. Stop if old artwork is
+  unavailable to the store. Relate the result to 192 and 32.
+  Measurement only. No product or grade validity changes,
+  no bounding effects without the required device evidence.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
