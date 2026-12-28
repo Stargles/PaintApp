@@ -147,6 +147,11 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   and all three original opaque samples unchanged. Preserve the
   live-layer, crossing, privacy and independent screen checks.
   Do not infer that the original Test1 reversal occurred here.
+  See ~/PaintWork/dec26-layertrace/fidelity/paper/NOTES.md.
+  The three-patch sequence applies and reverses on 9856645b.
+  Uses the real paper swatch, E7F1E3, a second screen sample
+  outside the ink, and unchanged opaque crossing demands. Offline
+  only. No capture claim until normal, wrong and restored agree.
   **Install blocker, Dec 26.** The 5000² five-vector case (3581a91c)
   loses the upper blue stroke once in each run on b91e8012 (1/71, 1/73).
   Layer 3 is selected. Layer 5's thumbnail still shows the stroke, and
@@ -629,8 +634,14 @@ build and the pre-scheduler base, pictures compared).
   9856645b now has 171 classes, 2,431 IDs, 2,416 scheduled, including
   2,075 ordinary logic, 334 ordinary UI, one Hide and six Playcheck.
   Added 14 affected classes and two cases. Both UI lints passed.
-  All 81 negative cases rejected. No native runs on this combined
-  commit yet. Commands in ~/PaintWork/dec26-combined/REPORT.md.
+  All 81 negative cases rejected. Focused Hide checks on this
+  version are separate from the combined run. See 192. With the
+  candidate restored and compilation cleanup verified, use the
+  exact six-topic command in ~/PaintWork/dec26-combined/REPORT.md.
+  Keep sharp zoom, 16K, recorder probes and experimental film work
+  out. Reconcile at each group. Stop on any red and preserve proof,
+  keep the concurrent old-code Hide discrepancy open. No official
+  qualification or installation based on this run alone.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -858,6 +869,16 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    accepted both exact seven-case sequences. Verify identical fault
    patches before rebuilding. Restore and check the good app even
    if one matched-order fault run misses the expected failure.
+   Dec 28 00:11 UTC. Same order and patch verified. Five failures
+   but different IDs. The released-mask case passed at 65 Metal,
+   81 CG and max error 2. Other historical case 73/45 with CG
+   error 3, current 98/45 with error 3 on both. No refused or
+   deferred Hide frames. Stopped repeats. Test order alone cannot
+   explain 269. Already on the first current Metal case the end
+   census differs (Debug mask cache 1 MiB, Release Metal 2 MiB).
+   No chronology in this data. Observe room and grant ownership at
+   each strip plan and the ring read and release before deciding
+   a cause. No test limit or app change. Keep the isolated result.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each

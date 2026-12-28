@@ -5,7 +5,7 @@
 Kevin resumed the whole queue after the Dec 26 reset. He expects another
 reset Dec 27 around 5 pm Eastern (22:00 UTC). Use the allowance efficiently,
 check the meter after milestones and checkpoint and stop at the actual
-reset. At 23:54 UTC the weekly meter showed 95% used. No reset
+reset. At 00:11 UTC Dec 28 the weekly meter showed 96% used. No reset
 yet. Continue useful work and stop when it drops. Send occasional
 whole-queue tables. Run one build or test at a time and clean as you go.
 Latest confirmed origin/main 62de2409. Only records changed on local main
@@ -26,11 +26,12 @@ removed. See ~/PaintWork/dec26-hide/NOTES.md. AC returned at
 23:23 UTC on 36 W. The two manual capture setups both stopped
 before sampling. First a held stroke, then a baked picture despite
 a real hide and show. See ~/PaintWork/dec26-layertrace/fidelity.
-Both probes reversed. Prepare a new paper-colour sample per TODO 20.
-From 23:56 UTC ~/PaintWork/dec26-hide/run-combined-grouped.sh owns
-the native lane on 9856645b. Its two-file mutation is temporary.
-Check for an active fault journal before touching that tree.
-Previous 269 was never verified standalone. The new check refuses
+Both probes reversed. Next paper-colour version ready under
+fidelity/paper, offline only. The grouped Release comparison had
+the same order but different failing cases. No 269. See TODO 192.
+Restored source on 9856645b, seven clean Release checks pending
+in the same hold. After cleanup run the combined plan if capacity
+and meter permit. The order check now refuses
 a different order of tests. Separate from this, the two manual
 recorder checks from 55d73e9c confirmed missing display evidence.
 Four screenshots showed correct order. An independent automatic
