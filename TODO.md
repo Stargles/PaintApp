@@ -57,6 +57,13 @@ three intended user and system labels, no running process. Later
 the watcher twice saw the same analysis service at 452% and
 514%. The reason for the later activation remains open. No
 service change. See the recorded analysis-status.log.
+092948 private 6DCD0B55 at boot was inactive and disabled
+in both domains. After a 456% warning at 09:36:33 UTC, the
+same service ran under user/501 with 12 active connections.
+The system lookup resolved to the same PID, 0% CPU when
+checked. All three disabled entries still present, other
+two inactive. See analysis-status.after-093633.log. The
+monitor is still needed after warmup. No system edits.
 Dec 28, 03:00 UTC. The worker-capacity hook can pass with nonzero
 swap. Added a separate fail-closed check to the PM launch command
 per TESTING.md. At 3,460 MiB it refused a new worker. Continue
@@ -974,6 +981,17 @@ build and the pre-scheduler base, pictures compared).
   match all binary hashes before and after. No service edits.
   092948 started Dec 28 on the verified f20783e1 binary, with
   no overlapping simulator or build and 73 GiB free.
+  092948 21/21, same binary hashes, no clone or skips.
+  Share moved from y481 to 348 in one controlled drag. The
+  newest filename and exact two stroke records matched.
+  Viewed 8FCAD6A2, 12 recordings with correct first Share
+  and both marks, B27B9248 Value1 above selected Layer1 and
+  DD57AA1C two lines inside Move with three timeline rows.
+  Pressure returned to normal on exit after 17 minutes of
+  warning. Keep the brief settling interval before the original
+  health guard at boot. Regenerate all 2,419 for the six topics
+  on f20783e1, verify the original 74, no partial credit.
+  Recheck pressure after the narrow and old stroke probes.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -1820,6 +1838,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   1024² parent and worker requests to finish. Demand a completed
   bake and visible blue ink. This does not establish safety on
   a larger board. No app changes to make the probe pass.
+  All three 1024² pictures reviewed. White, intact blue mark
+  and blank pending on broad refusal. --startup-narrow is
+  ready at 253ec491 patch digest on 32e1102a. Run alone
+  after the four recording classes and after capacity recovers.
+  Old presenter only after that check succeeds.
   **Repeated edits, Dec 27.** On the 48cab21a editor base, exercise
   several edits, reopen the cached picture and force eviction within a
   small test directory. Compare files actually left on disk with the

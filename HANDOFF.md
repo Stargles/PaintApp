@@ -5,31 +5,25 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 44% at 09:28 UTC. AC attached, 80% battery. One build
+Meter 47% at 09:52 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
-051941 on 43b8769d stopped in UI 10 at 08:33 UTC. Through
-UI 09 all green, UI 10 passed 21/22. 2,338 passed, three
-expected skips, one failure and 74 unrun. Record my actions
-was not found. The test dragged above the screen using a
-Settings frame from the entry animation. Isolated 083451
-passed on the same binaries. Correct the shared test driver
-only. 516b1658 passed 20/21. The original method is green.
-The new visibility check missed recorder.share in the second
-case. See TODO. FlightRecorder adds three IDs, now 2,419.
-The 12-item list scrolled past the newest Share button.
-091226 isolated one recording passed. Run 091745 on f20783e1
-compiled both changed files then stopped before tests due
-to CPU load at boot. All 92 earlier static faults and
-67 recorder checks caught. Run 092948 has the lane for all
-21 on the exact f20783e1 binary with cold-start sampling.
-Both brush arms failed only the same two first zoom samples.
-First zoom is visibly blockier than settled detail. 09:28
-small 1024² opens confirmed the early allocation on both
-scenes. 1/2. Strict refused pair and bake first. Next
-isolate the vector guard. Old comparison still pending.
-See TODO 32 and ~/PaintWork/dec28-brushjoin/editor-16k-audit.md.
+f20783e1 on tmp/dec26-combined. 092948 passed all 21 tests
+across the four recording classes on the exact 091745 build.
+Settings was moving and the long list scrolled past Share.
+Verified exact newest filename, 12 rows, two strokes and stack.
+Static review caught 92 previous faults and 67 recorder checks.
+Previous 051941 on 43b8769d stopped in UI 10. 2,338 passed,
+three expected skips, one failure and 74 unrun. Include all plus
+FlightRecorder's three tests in a fresh 2,419, same app as
+9856645b. Do not combine partial runs.
+09:52 UTC, sole slot to 32e1102a single 1024² native refusal,
+then the old 227d5dac stroke comparison on success. Both brush
+arms had blocky edges on first zoom. The earlier 1024² opens
+confirmed the whole allocation on both scenes. 1/2. Strict
+refused pair and bake first. See TODO 32 and the current
+~/PaintWork/dec28-brushjoin/NOTES.md.
 See ~/PaintWork/dec26-combined/NOTES.md. No full retry yet.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
