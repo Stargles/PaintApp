@@ -20,20 +20,6 @@ The stroke walk continues consuming samples, but the live view
 clears and no preview survives lift. Check partial and repeated
 refusals, semitransparent overlaps, cancellation and Undo.
 
-## Temporary combined simulator lacked the vertical photo tip — Dec 28
-
-The 9856645b combined run 20261228T015554 used a new simulator and
-did not call tools/stage-photo-tip.sh. In BrushMenuUITests the photo
-tip mark failed the height check at line 364. The case reads the
-latest photo in its simulator. Check the selected asset and the
-required fixture separately. No product regression established.
-Both original picks were stock flowers. The unchanged build drew
-the vertical black tip correctly both times after importing the
-real 40×200 test PNG into a private simulator. Isolated 1/1.
-Confirm the temporary runner stages it in the combined batch.
-Never run this case on Kevin's device. See TODO and
-~/PaintWork/dec26-combined/NOTES.md.
-
 ## Film preview saves and interrupted work need two controls — Dec 26
 
 Two **unverified** risks from tmp/dec7-f6 (a1d4e290), now being reconciled on

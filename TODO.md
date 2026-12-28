@@ -753,6 +753,11 @@ build and the pre-scheduler base, pictures compared).
   Debug build passed with both UI lints and no duplicate project
   IDs. 2,075 expected logic cases accounted for, 2,073 passed,
   two expected skips. UI 01 started 03:21:38 on the same slot.
+  UI 01 passed 23/23. UI 02 passed 25/25, including the formerly
+  red photo import. Both real picker labels and the correct black
+  tip were confirmed. Two matching tall strokes and both custom
+  tips shown. 2,123 of 2,416 accounted for, two expected skips.
+  UI 03 from 03:48:19 UTC. No change to the app or the tests.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -2089,6 +2094,19 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   observer. Retain immutable paper and plain versions and live
   stream identity. Check bounds and accounting for any fit image
   and prove no stale display or cleanup on the main thread.
+  db9a7baf on tmp/dec28-held retains exact immutable tile versions,
+  handles supersession and admission refusal, reuses the actual
+  fit picture and defers file removal with accounting. Includes a
+  5000² pan, zoom and Undo check. Source only. Verify fractional
+  seams, failure and retry, same-cell replacement and streams.
+  The two branches differ in the same stroke, view and test code.
+  Before sharing the native pass, prepare an isolated combined
+  checkout tmp/dec28-brushjoin. Retain both originals. Reconcile
+  all tests and preserve the real trigger for each. Check that
+  incomplete live ink cannot hide the authoritative drawing and
+  that full held ink remains correct under pressure. Include the
+  late response, cancel and Undo cases. Run both sets of controls
+  and keep mutation attribution separate. No release branch change.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
   tmp/dec26-scratch, find a bounded way to trigger and observe a
   genuine allocation refusal partway through a real editor stroke.

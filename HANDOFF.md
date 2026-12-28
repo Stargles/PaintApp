@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 10% at 03:22 UTC. On AC, 78% charging. One build
+Meter 12% at 03:48 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 Release controls 7/7. Combined 013651 stopped on pressure. In
 015554 logic had 2,073 passes and two expected skips. UI 01
@@ -19,13 +19,15 @@ Continuation and both after-lift patches removed. 227d5dac clean.
 Controls 2/2. Held red six assertions plus five after lift. No
 candidates remain once scratch dies. See TODO 32. 35a71b47 on
 tmp/dec28-lift has a candidate and eight initial checks to run.
-tmp/dec28-held d3840888 includes the second failing case. Both
-start at 4681c937, identical to 227d5dac except three records.
+tmp/dec28-held db9a7baf adds held tile ownership and off-main
+reads and cleanup. Started at 4681c937, identical to 227d5dac
+except three records. Prepare a joint check on tmp/dec28-brushjoin.
+No native verification yet for either brush change.
 Fresh 030527 on 9856645b has the only native slot. See
 ~/PaintWork/dec26-combined/NOTES.md before any restart. 2,416
 checks in one hold. Logic 2,073 passed, two expected skips.
-UI 01 from 03:21 UTC. Require the staged black tip before UI 02.
-Keep both experimental brush worktrees source-only during this.
+UI 01 passed 23/23 and UI 02 passed 25/25, both tall imported
+marks confirmed. UI 03 from 03:48 UTC.
 Keep both old-code comparisons open. For the manual layer
 recording experiment see TODO 20 and fidelity/paper.
 Latest confirmed origin/main 62de2409. Only records changed on local main
