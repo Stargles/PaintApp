@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 9% at 03:03 UTC. On AC, 72% charging. One build
+Meter 9% at 03:05 UTC. On AC, 73% charging. One build
 or test at a time, occasional queue tables, clean throughout.
 Release controls 7/7. Combined 013651 stopped on pressure. In
 015554 logic had 2,073 passes and two expected skips. UI 01
@@ -19,7 +19,10 @@ Continuation and both after-lift patches removed. 227d5dac clean.
 Controls 2/2. Held red six assertions plus five after lift. No
 candidates remain once scratch dies. See TODO 32. Isolated
 tmp/dec28-lift 4681c937 to fix the separate disappearing stroke.
-Next run 2,416 on 9856645b. Photo staging guards ready.
+Fresh 030527 on 9856645b has the only native slot. See
+~/PaintWork/dec26-combined/NOTES.md before any restart. 2,416
+checks in one hold. Require the staged black tip before UI 02.
+Keep tmp/dec28-lift source-only until this lane is clear.
 Keep both old-code comparisons open. The 16K pen-lift and
 manual layer probes have runnable briefs. See TODO 32 and 20.
 Latest confirmed origin/main 62de2409. Only records changed on local main

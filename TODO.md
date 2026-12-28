@@ -747,6 +747,9 @@ build and the pre-scheduler base, pictures compared).
   launch order, latest PNG dimensions, colour, time and exact
   bytes before UI 02. The runner clears both runtime overrides.
   Offline guards passed 25 shell, 15 fixture and 23 pressure cases.
+  Dec 28 03:05:27 UTC. After cooldown, fresh run 030527 started on
+  9856645b. One slot, six topics, 2,416 IDs. No prior test credit.
+  Brush recovery stays on tmp/dec28-lift, no build until release.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
