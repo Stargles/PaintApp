@@ -2198,6 +2198,16 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   trace did not arrive in 15 seconds. Find where the real host
   stopped. Keep the limit. Exact fit and uncached far passed,
   weak source and disk released. Oversized file passed.
+  The failing UI check deliberately holds a high-priority
+  vector render for 30 seconds. The lower-priority window
+  request may park for that entire time. Preserve its 15-second
+  assertion and reproduce with simulator-only logging before
+  changing the fixture. Record first, changed and final raw
+  labels, actual ownership, revisions, checkpoint and whether
+  the job waits for higher-priority work. Do not change timing,
+  priorities or the release app. Verify the correct visible
+  drawing during any wait. Record what is held up separately
+  from the root of the previously pinned 36 source tiles.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing

@@ -7,111 +7,60 @@ reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
 Meter 17% at 04:38 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
-Release controls 7/7. Combined 013651 stopped on pressure. In
-015554 logic had 2,073 passes and two expected skips. UI 01
-23/23, UI 02 24/25. BrushMenu used flowers because its expected
-vertical image was missing from the simulator. The same build
-passed 1/1 after staging. See ~/PaintWork/dec26-combined/NOTES.md.
-The normal pen-lift gesture on 227d5dac passed. After a real
-30,720-byte refusal both ends disappeared, all seven points white
-on lift. Refresh and both Undos correct. See BUGS and TODO 32.
-Continuation and both after-lift patches removed. 227d5dac clean.
-Controls 2/2. Held red six assertions plus five after lift. No
-candidates remain once scratch dies. See TODO 32. 35a71b47 on
-tmp/dec28-lift has a candidate and eight initial checks to run.
-tmp/dec28-held db9a7baf adds held tile ownership and off-main
-reads and cleanup. Started at 4681c937, identical to 227d5dac
-except three records. Both fixes now in tmp/dec28-brushjoin
-df52ee12. Its NOTES has the initial 21 cases. Store ownership
-excluded the suspected concurrent clear. See TODO 32.
-First 21 selected on df52ee12. 18 passed, two red, one missing.
-Real denial now keeps ink, held source freed under pressure.
-See TODO 32 for the mistyped file case and remaining reds.
-9c90cc96 is test-only, with generated and checked selectors.
-043017 ran all 21. Twenty passed. Held editor test drew the
-stroke but timed out at the pressure marker. Preserve 15s.
-Combined 030527 on 9856645b stopped after UI 03. Logic 2,073
-passed, two expected skips. UI 01 passed 23/23 and UI 02 passed
-25/25, both tall imported marks confirmed. UI 03 passed 28/29.
-Cut observed one replacement, wanted >1. Video shows an actual
-gap in the single line before lift. Isolated 040357 same red.
-264 unrun. 43b8769d on tmp/dec26-combined changes one test
-file with three crossings, unchanged >1 checks and both Undos.
-Four CuttingModes tests passed. Reviewed five screenshots.
-Cut updated six times and To Cross three. Ten reversible
-gesture faults and restored class have the lane from 04:38 UTC.
-See ~/PaintWork/dec26-combined/NOTES.md before any restart.
-Keep both old-code comparisons open. For the manual layer
-recording experiment see TODO 20 and fidelity/paper.
+
+**Active.** See TODO and the current NOTES before running anything.
+The native lane belongs to the ten deliberate eraser mistakes on
+tmp/dec26-combined 43b8769d (043833), then the restored four tests.
+Source was restored before running those mistakes. Verify the clean
+test binary too. See ~/PaintWork/dec26-combined/CUT-PREVIEW-VERIFY.md.
+Next the brush worker gets one diagnostic, then resume combined checks.
+
+**Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
+passed and two expected skips. UI 01 passed 23/23 and UI 02 passed
+25/25, including both imported brush marks after staging a private
+image. UI 03 passed 28/29. The live Cut check counted one replacement
+for one crossing. Both videos showed a visible cut before lift.
+43b8769d changes only the test. With three crossings, Cut updated
+six times and To Cross three. 4/4, all five pictures and both Undos
+checked. Preserve the >1 check. No credit from an incomplete run.
+See ~/PaintWork/dec26-combined/NOTES.md before restarting.
+
+**16K.** Keep the public max at 5000. tmp/dec28-brushjoin 9c90cc96
+combines 35a71b47 and e88d6720. Exact 21 case list in
+~/PaintWork/dec28-brushjoin/focused-plan.py. The 043017 run passed
+20/21. The real stroke survived a 30,720-byte refusal, the 36 held
+tiles released all 2,383,872 source bytes and were recovered on pan
+and fit. The remaining editor case drew correctly but missed a 15s
+pressure marker. Test the unchanged 30s artificial workload with the
+removable trace in that folder. See replay-20261228T043017.md and
+TODO 32. No changes to the candidate based on this experiment.
+
 Latest confirmed origin/main 62de2409. Only records changed on local main
 since sync. Push failed with Keychain unavailable (-25291). Keep local
 commits and retry when credentials are back, without repeated prompts.
 
-**Checkpoint.** Existing release renewed on the iPad at 21:52:27 UTC.
-Development code still gated. 11c76d81 restored clean, simulator
-and build deleted. Debug Hide on 9856645b passed 7/7, caught
-all five faults (16 failed, eight unaffected), restored 7/7 and
-cleaned up. Old 269 vs 34 passes on the same fixture. Current case
-65 and 45 vs six on both engines. Release green 329/329, two
-repeats of 7/7, memory 2/2 and HideScene 1/1 with 16 edits.
-First isolated Release fault failed on colour instead of returning
-269 (91 Metal, 45 CG). Stopped before the other two and restored
-rerun. Clean 9856645b, no active fault, simulator and build
-removed. See ~/PaintWork/dec26-hide/NOTES.md. AC returned at
-23:23 UTC on 36 W. The two manual capture setups both stopped
-before sampling. First a held stroke, then a baked picture despite
-a real hide and show. See ~/PaintWork/dec26-layertrace/fidelity.
-Both probes reversed. Next paper-colour version ready under
-fidelity/paper, offline only. The grouped Release comparison had
-the same order but different failing cases. No 269. See TODO 192.
-Clean 9856645b passed 7/7 Release on Dec 28 01:35 UTC. All six
-pictures and counts match. Separate memory check failed, sixth
-row differed 1 vs 2 MiB masks and 186 vs 185 evictions. See
-~/PaintWork/dec26-hide/NOTES.md. All temporary files restored.
-The separate old-code trace at ~/PaintWork/dec28-hide-order
-is uncompiled. Preserve both the old discrepancy and exact checks.
-The order guard rejects mismatched sequences. The two manual
-recorder checks from 55d73e9c confirmed missing display evidence.
-Four screenshots showed correct order. An independent automatic
-history sample included both layer taps but no artwork or project
-payload. Keep the missing manual evidence distinct from the original
-persistent report. No simultaneous tests.
-Wide PNG both heights passed on 227d5dac. 16,383×1,153 and
-16,383×2,049 exact RGBA, 96 and 160 tiles read once. The reservation
-grew by 1,408 bytes. See ~/PaintWork/dec26-liveboard/wide/NOTES.md.
-The next experiment is at ~/PaintWork/dec26-liveboard/square.
-Prove 8,193 rows before a whole 16,383² still. No native evidence
-yet for either. The earlier overlays, simulators and
-build files removed. Earlier evidence in
-227d5dac:NOTES.md. PNG restored 57/57. Separate held check on
-22dfcf26 failed six assertions. Exact ink still pins all source
-pixels, no disk copy after scratch drops. Confirm actual pen-up via
-~/PaintWork/dec27-liftcontrol/NOTES.md with --liveboard-22dfcf26.
-Then use ~/PaintWork/dec28-brush-recovery/NOTES.md for pressure
-after lift. Leave the original six-failure check intact.
-See ~/PaintWork/dec27-focus/role for UI3 and the separate pending
-gallery opening checks in ~/PaintWork/dec26-smallview/reopen.
-Keep the 5000 public limit.
+**Outstanding verification.** Keep these separate from the new build.
 
-**Next work.** Use TODO 32 for PNG results, brush pressure and the
-SE 3 keyboard covering Create (2aa59614, Kevin asked). Two
-unbuilt alternatives at ~/PaintWork/dec27-picker/views. 3D effect
-hide verified 53/53 samples with and without forced refresh. The
-displayed revision was -1, so the stale check refreshed it anyway.
-Keep the guard. The current number can accompany the wrong base,
-but a second install precedes exposure on the usual route. Verify
-the already-visible graded figure immediately after Done. See
-~/PaintWork/dec27-focus/CURRENT.md and NOTES.md. Follow-up
-control prepared in ~/PaintWork/dec28-3d-visible, no native run.
-Busy Redo passed 1/1 with the grade hidden (isolated group) and
-1/1 with it removed (ordinary host). Both showed 7/7 immediately.
-The first held until Redo revision 4, the second retired before
-Undo at revision 2. The deliberate 8 s delays retired at the empty
-Undo revision 3, 0/7 until revision 4. Keep this pending-work failure.
-See ~/PaintWork/dec27-focus/next. No latency claim.
-Follow TODO 192 before another Release fault run. Keep 269 and
-the colour requirements. The separate manual fidelity probe for the
-layer order report is at ~/PaintWork/dec26-layertrace/fidelity.
+- TODO 20. Four tap screenshots correct. Manual and automatic records
+  lack the delivered picture. Both temporary setups stopped before
+  sampling. Try the paper-colour version at
+  ~/PaintWork/dec26-layertrace/fidelity/paper. Preserve automatic privacy.
+- TODO 192. 9856645b Release restored 7/7. All six pictures and counts
+  match. Sixth-row memory differed, 1 vs 2 MiB masks and 186 vs 185
+  evictions. Older code also differed between isolated and grouped
+  checks. Keep 269 and colour requirements. See ~/PaintWork/dec26-hide
+  and ~/PaintWork/dec28-hide-order. No old-code trace run yet.
+- TODO 32. PNG widths 16,383 at 1,153 and 2,049 rows exact, 96 and
+  160 reads. Grant grew 1,408 bytes. See ~/PaintWork/dec26-liveboard/wide
+  and square. Prove 8,193 rows before a 16,383² still on clean 227d5dac.
+  Render both keyboard options at ~/PaintWork/dec27-picker/views for
+  the SE 3 Create problem. Gallery checks in dec26-smallview/reopen.
+- 3D. 53/53 samples with and without explicit refresh. The host was
+  hidden and stale anyway. Keep the guard. Check an already visible
+  graded figure at ~/PaintWork/dec28-3d-visible before testing its removal.
+- Busy Redo. Hidden and removed grade controls showed 7/7 immediately.
+  Two deliberate 8s delays lost all seven marks until revision 4.
+  Keep the failure. See ~/PaintWork/dec27-focus/next.
 
 **Readiness.** On 11c76d81 both 3D controls passed before and after
 mutation. Removing readiness flashed the front view over the chosen
@@ -143,7 +92,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | 16K editor opening, tmp/dec26-liveboard | ad66815c. b2781e18 corrected tile edges, 48cab21a released temporary pictures in production. 16K house edit passed at 80 MiB. 225 distinct passes, two optional skips. UI predated the last fix. No public change. |
 | Full-size PNG, tmp/dec26-liveboard | c0873408 failed at 1539×1537 under 4 MiB. e927dbb1 passed the pixel check, 16 reads. Hidden temp file and progress back to zero on recovery were real. 227e615a fixed both. 124/124 including a cold export, five grouped fault checks caught, 57/57 restored. Sampled growth 34,783,232 and 34,963,456 bytes for the two wider pictures. No full-square attempt. |
 | Brush at current sizes | Old local offset failed both paths. a7b39a8d passed 4/4 twice, seven mutations caught. A raster drag after eviction left 898 dark pixels before, 4,179 after, matching ordinary. Undo blank. See 0f0a2e17:NOTES.md and ~/PaintWork/dec27-evictui. Combined at 9856645b. |
-| Experimental brush, tmp/dec26-scratch | 7745aaa2 passed 335/335, six faults caught, UI 8/9 including delayed Redo red. On c0873408 reverting 38afbdd7 caused 436,064 and 436,452 wrong channel bytes. Restored 9/9, including 16,383² diagonal (23,048,192 bytes, zero at cancel) and cold reread. 768² held preview pins 2,383,872 bytes, view alone zero. See ~/PaintWork/dec26-scratch/COLD.md and 334b93e3:NOTES.md. Real pen-up under refusal unproven. Use 5369afd8:NOTES.md for exact lift probe pins and cleanup. Hardware still open. |
+| Experimental brush, tmp/dec26-scratch | 7745aaa2 passed 335/335 and caught six faults. On c0873408 removing 38afbdd7 changed 436,064 and 436,452 channels. Restored 9/9 with 16,383² diagonal, 23,048,192 bytes and zero on cancel. See ~/PaintWork/dec26-scratch/COLD.md. The later lift and held proof is on tmp/dec28-brushjoin above. Hardware still open. |
 | 16K vector repairs, tmp/dec26-dab | 8c2651c7 + ea836048 first in tmp/dec26-combined for verification. Long stroke 6,824 → 113 stamps and 16 repairs 428,030 → 65,204. 149 passed, one skip. Two faults caught by three tests. Restored 11 passed including playback, one skip. Check the combined drawing classes. |
 | Distort, 61d3c662 | Test corrected. Debug 37/37, nine faults caught, control green. No product change. |
 | Project safety, 89c77204 | Five failures proved and fixed. Original backup retained, collision titles and artwork distinct after saving and cold reopening. 513 distinct Debug passes across iterations, eight fixture skips. Final 267/267, all targeted mutations caught. Real iCloud still unmeasured. |
@@ -155,7 +104,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | In-betweens, tmp/dec26-turn | 606 poses. Two top edges exchange. Mid-turn corners 14–24 px from ink, endpoints exact. Four unrun original-sketch tests on 787c6b1a. Then use c05e9174's audit for paired edges, subsequent shortening and fading. Preserve open contours. Cheek and neck switches remain open. |
 | Onion skin, tmp/dec26-onion | 36a7e653. After sharp zoom integrate the prepared test patch with the existing gestures. Check normal and delayed pan, previous drawing during pinch, mask, release and no wrong-frame swaps. |
 | Film shot previews, tmp/dec26-f6 | 8c8f5f0c ported the Dec 7 previews. 8c14106d covers scheduler and stale work. de817749 adds save, rename and backup restore. dc7ed049 checks one combined limit for kept frames and previews. Unbuilt. Read f50d17c2:NOTES.md, BUGS and ~/PaintWork/dec26-f6/REPORT.md before three interleaved iPad pairs. |
-| Combined checks, tmp/dec26-combined | 91f6169c + Dab 02837395 + 7ee0592a, docs 7d74a0b4, five layers ea4e3752, Hide 173083fe, Guide 66f1a304, A5 af3562f5, layer switches fdf71ec1 / 1d36cf28 / c6d01f09, slider 12f43a4a and brush 9856645b. Static 2,075 logic + 334 UI in 13 groups, 1 Hide, 6 Playcheck, 1 device, 14 benches. See ~/PaintWork/dec26-combined/REPORT.md. Regenerate after any change. Run dab hide a5 grid tap brushorigin. No sharp/V6 here. |
+| Combined checks, tmp/dec26-combined | 91f6169c + Dab 02837395 / 7ee0592a, five layers ea4e3752, Hide 173083fe, Guide 66f1a304, A5 af3562f5, layer switches fdf71ec1 / 1d36cf28 / c6d01f09, slider 12f43a4a, brush 9856645b, eraser test 43b8769d. 2,075 logic + 334 UI in 13 groups, 1 Hide, 6 Playcheck. One device test and 14 benchmarks separate. Regenerate after changes. Use dab hide a5 grid tap brushorigin. No sharp zoom or 16K here. |
 | Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. Static coverage union in ~/PaintWork/dec26-queue/coverage/README.md. |
 
 **Release.** Dec 22's app f5b39691 had 6,423 tests in each fast tier (6,418 passed and five
