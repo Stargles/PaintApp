@@ -83,10 +83,10 @@ features working, regressions checked, and a verified build on the iPad. Disting
 the next install from the whole roadmap. New report 196 is a pre-install check.
 Dec 28 02:04 UTC. Kevin asked for a percentage from the handoff.
 Use remaining work as the baseline and distinguish original five,
-next tested iPad release and full feature completion. Current rough
-estimates by effort are 75% of the five, 55% toward the next install,
-35% toward usable 16K and 35% of the full remaining roadmap.
-These overlap. Track verification counts separately.
+next tested iPad release and full feature completion. On Dec 28 at
+15:55 UTC the rough effort estimates were 75% of the five, 60%
+toward the next install, 40% toward usable 16K and 40% of the full
+remaining roadmap. These overlap. Track verification counts separately.
 Housekeeping during the serial run. Fold repeated historical
 receipts into current tasks per the instructions below. Preserve
 every open request, owner ruling, evidence pointer and gate.
@@ -719,11 +719,13 @@ build and the pre-scheduler base, pictures compared).
   and ~/PaintWork/dec26-combined/REPORT.md. Keep sharp zoom, 16K
   (including tmp/dec28-lift), recording probes and film work separate.
   Keep the old-code Hide discrepancy open. No official runner changes.
-  On f20783e1, run 100425 includes the 74 not reached on 051941 and
-  all callers of the recording helper. Reconcile all 2,419 actual IDs
-  and every skip in order, including 13 groups of whole UI classes,
-  then isolated Hide and Playcheck. Treat the device case and 14
-  benchmarks separately. Retain the original timing limits.
+  On ee296af8 reconcile all 2,455 selected IDs. Keep 2,075
+  logic, 373 UI across 15 groups of whole classes, then
+  isolated Hide and six Playcheck methods. Distinguish every
+  skip, including the six requiring staged recovery data.
+  Treat the device case and 14 benchmarks separately. Retain
+  the original timing limits. See the Cut Undo issue above
+  before another full attempt.
   No automatic cross-run reuse. Incomplete results can guide focused
   investigation only. Require the full hold and official release checks.
   Follow TESTING.md. On failure stop, save the exact evidence and drive

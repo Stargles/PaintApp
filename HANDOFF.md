@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 74% at 15:49 UTC. AC attached, 80% battery. One build
+Meter 75% at 15:57 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -22,10 +22,12 @@ Warm isolated 153939 passed, 5.5s and 4.6s after the second
 Undo for Cut and Erase. Both ran with memory warning. Just
 before Undo the isolate was already baked, original still
 live. Match that exact phase, retain 400 seconds and the
-original pictures. Sole lane granted at 15:49 for the exact
-remaining 88 as separate diagnostics only. Same unchanged
-binary UI 12–15, isolated timings after green. Prepare the
-two controls with existing finite delay while they run.
+original pictures. Sole lane running remaining88-triage at
+155114 for UI 12–15 and then isolated Hide and Playcheck.
+Unchanged binary, diagnostics only. Pending and finished
+controls with finite delay prepared in stroke-undo-prepared.
+Confirm the phase when Undo runs. Separate artificial time
+in the trace while keeping the original 400s wall limit.
 Do not start a full repeat before the cause is checked.
 Do not reuse result counts from an incomplete run.
 Preserve prior build after cleanup rejection, see TODO.
@@ -181,7 +183,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | In-betweens, tmp/dec26-turn | 606 poses. Two top edges exchange. Mid-turn corners 14–24 px from ink, endpoints exact. Four unrun original-sketch tests on 787c6b1a. Then use c05e9174's audit for paired edges, subsequent shortening and fading. Preserve open contours. Cheek and neck switches remain open. |
 | Onion skin, tmp/dec26-onion | 36a7e653. After sharp zoom integrate the prepared test patch with the existing gestures. Check normal and delayed pan, previous drawing during pinch, mask, release and no wrong-frame swaps. |
 | Film shot previews, tmp/dec26-f6 | 8c8f5f0c ported the Dec 7 previews. 8c14106d covers scheduler and stale work. de817749 adds save, rename and backup restore. dc7ed049 checks one combined limit for kept frames and previews. Unbuilt. Read f50d17c2:NOTES.md, BUGS and ~/PaintWork/dec26-f6/REPORT.md before three interleaved iPad pairs. |
-| Combined checks, tmp/dec26-combined | 91f6169c + Dab 02837395 / 7ee0592a, five layers ea4e3752, Hide 173083fe, Guide 66f1a304, A5 af3562f5, layer switches fdf71ec1 / 1d36cf28 / c6d01f09, slider 12f43a4a, brush 9856645b, eraser 43b8769d, recorder 516b1658 / f20783e1. 2,075 logic + 337 UI in 13 groups, 1 Hide, 6 Playcheck. One device test and 14 benchmarks separate. Regenerate after changes. Use dab hide a5 grid tap brushorigin. No sharp zoom or 16K here. |
+| Combined checks, tmp/dec26-combined | 91f6169c + Dab 02837395 / 7ee0592a, five layers ea4e3752, Hide 173083fe, Guide 66f1a304, A5 af3562f5, layer switches fdf71ec1 / 1d36cf28 / c6d01f09, slider 12f43a4a, brush 9856645b, eraser 43b8769d, recorder 516b1658 / f20783e1, precise fade cfc96356 / ee296af8. 2,075 logic + 373 UI in 15 groups, 1 Hide, 6 Playcheck. One device test and 14 benchmarks separate. Regenerate after changes. Use dab hide a5 grid tap brushorigin. No sharp zoom or 16K here. |
 | Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. Static coverage union in ~/PaintWork/dec26-queue/coverage/README.md. |
 
 **Release.** The f20783e1 selector accounted for all 7,333 declared tests.
