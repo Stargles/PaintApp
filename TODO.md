@@ -1967,6 +1967,16 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   then use the original gesture checks. Reversible test-only change
   on fbcb403b and c0873408. No native run. This does not establish
   the Files interface, iCloud transport or custom size entry.
+  Cold branch, Dec 28. Reuse the above project transfer check
+  on c1728b66. Confirm compatibility and extend test-only
+  observation of the current layout, cover and native requests
+  through app-authored reopen. Check if the actual display
+  qualifies and prove the route before trusting the result.
+  Prepare only, after the two small tests are ready. No new
+  UI or product change. No sim or transfer during a native run.
+  Assess if after-layout full requests are bounded without
+  relying on a new cap or invented device resources. Keep the
+  larger editor sizes blocked until all unsafe paths are covered.
   **Scale the diagonal through the real brush, 32.** After the 2048²
   proof passes, measure a long diagonal at a 16,383² logical size with
   the same brush and existing budget accounting. Never allocate even a

@@ -56,6 +56,9 @@ green exactly on the next focused run. Unbuilt. See
 ~/PaintWork/dec28-startup/NOTES.md.
 See ~/PaintWork/dec28-brushjoin/NOTES.md. Review actual
 display tile costs per held-sharpness-design.md before edits.
+--held-sharp two-case diagnostic ready on 32e1102a. Fourteen
+offline controls passed, actual tile count unknown. Next
+port the 5000² real saved project check to the cold branch.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
 passed and two expected skips. UI 01 passed 23/23 and UI 02 passed
