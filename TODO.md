@@ -45,15 +45,12 @@ Dec 28, check the older PaintWork build folders for material that can be safely
 reclaimed after earlier sessions. Limit to disposable build products. Preserve
 all evidence, active work, installed and comparison builds, tools, user content
 and current results. Review actual ownership before deleting anything.
-An attempted cleanup of the superseded slider build was
-rejected by automatic review. Retain it during the full run.
-Check its exact path and reason, use supported cleanup only
-for verified disposable outputs. No forced deletion. Affected
-1.1 GiB directory under PaintApp-dec26-combined/build is
+Automatic review rejected forced cleanup of the superseded
+slider build. No forced deletion. Xcode clean under buildlock
+on this exact disposable path reduced 1.1 GiB to 181 MiB.
 DerivedData-combined-run-f20783e1ef33d2597c1401c673bd9a3af674838f-20261228T105011.
-The review rejected force-style removal. Use the normal
-Xcode clean action for this exact old path under buildlock
-after the current slot is free. Keep comparison evidence.
+Retained index, module caches, logs and all prior results.
+Current 115543 app, test and execution hashes verified unchanged.
 The Dec 9 base and Dec 7 comparison worktrees account for the two
 large older build folders. Retain them. The Dec 9 checkout contains
 an uncommitted benchmark. No old comparison or user files removed.

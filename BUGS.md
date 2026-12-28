@@ -803,8 +803,11 @@ passed five cases, missed HSV in the memory test. At
 30.1 s bar 2–3 still showing. A later assertion snapshot
 found the bar clear and no active bake. First clear read
 at +37.58 s, no exact end time. Sampler found app peak
-1,193.1 MiB vs 1,165 at method t382.01, server 332.2
-MiB vs 450. The failed assertion was the 30 s deadline.
+1,193.1 MiB vs 1,165. First new high between samples at
+method 381.01 and 382.01, after HSV tap at 380.26, before
+wait at 382.80. Prior high 1,141.6 MiB. At 382.01 actual
+current 1,068.8 MiB. Server max 332.2 vs 450. The failed
+assertion was the 30 s deadline. Deadline census is later.
 Check attribution separately from that failure.
 Memory pressure warning. See ~/PaintWork/dec26-combined.
 Dec 27, bc27a535, restored quick-stroke setup. Seven marks correct

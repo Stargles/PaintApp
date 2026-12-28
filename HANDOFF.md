@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 78% at 16:58 UTC. On battery, 47%. One build
+Meter 78% at 17:01 UTC. On battery, 45%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -30,9 +30,10 @@ HSV bar 2–3 still showing at 30.1s, first clear at +37.58s.
 App peak 1,193.1 MiB over 1,165 before footprint assertion.
 Review both issues separately.
 Host warning. Overall 81 passed, six skipped and one failed,
-diagnostics only. Granted scoped Xcode clean of superseded
-105011 and only the failing Playcheck method on the unchanged
-115543 binary. Confirm power before the next long run.
+diagnostics only. Xcode clean 105011 succeeded, 181 MiB
+left, logs retained and current hashes intact. Isolated
+Playcheck method granted, 170030 on unchanged 115543 binary.
+Confirm power before the next long run.
 Then match the two Undo timings. Pending and finished
 controls with finite delay prepared in stroke-undo-prepared.
 Confirm the phase when Undo runs. Separate artificial time
