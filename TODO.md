@@ -653,11 +653,10 @@ The passing counts below do not measure feature completion.
   expiry Jan 3 21:46:55 UTC and bundle 1.0.43 (4126). No pending
   STAGED entry. Kevin notified. This was the installed version
   only. No development build, project inspection or app launch.
-  Verify the last documentation push. Git's macOS credential helper
-  stalled during the checkpoint. Local main 1b9aa8f0 contains the results.
-  At 16:52 UTC push returned Keychain unavailable (-25291), fetch
-  confirmed origin/main 62de2409. Keep local work, retry on restored
-  credentials without repeating the prompt on a timer.
+  The earlier Keychain refusal cleared. At 21:04 UTC
+  1aa19c47 was verified on origin/main. The entire published
+  range contains only TODO, BUGS, HANDOFF and SESSION_LOG.
+  Use exact names and reject a failed inventory before syncing.
 
 
 - **16K progress and device independence (32), Kevin, Dec 26.** The iPad 9 is a
@@ -1874,6 +1873,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   and complete the covering set. Then run the small allocation
   checks and the supported-size gallery comparison in order.
   No scope to change the public size limit yet.
+  Before planning an integration, compare the extra files on
+  bbe47785 with startup and held-brush branches using read-only
+  git tree checks. Note new collisions and shared automatically
+  merged files to recheck after the live memory work. Keep all
+  experiment branches independent. No product integration.
   Plan eventual integration against ee296af8 separately.
   A read-only tree comparison found conflicts in FrameBaker,
   RasterLayerTexture and both corresponding test files.

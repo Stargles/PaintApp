@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 97% at 21:03 UTC. AC attached, 80%. One build
+Meter 97% at 21:05 UTC. AC attached, 80%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
@@ -150,9 +150,10 @@ is separate. No 8193 or larger editor run until reviewed.
 See ~/PaintWork/dec28-brushjoin and TODO 32. No changes to
 the candidate based on this experiment.
 
-Latest confirmed origin/main 62de2409. Only records changed on local main
-since sync. Push failed with Keychain unavailable (-25291). Keep local
-commits and retry when credentials are back, without repeated prompts.
+The earlier Keychain refusal cleared. Synced 1aa19c47 to
+origin/main at 21:04 UTC, verified the entire range consists
+only of the four records. Test branches remain local.
+Re-fetch before integrating.
 
 **Outstanding verification.** Keep these separate from the new build.
 
