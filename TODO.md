@@ -875,6 +875,13 @@ build and the pre-scheduler base, pictures compared).
   skips. A warning persisted between groups. At the idle boundary
   shut down the exact private sim once under the same slot.
   Normal pressure and 80.72 then 78.21% idle. UI 01 from 05:37 UTC.
+  051941 UI 01 passed 23/23, UI 02 passed 25/25 and UI 03
+  passed 29/29. Both photo selections used the correct fixture.
+  Cut showed seven updates and To Cross three with a 31-point
+  eraser, both drew replacements. Verified the three cuts, all
+  six ends, blank page and both Undos. 2,150 passes plus two
+  expected skips and zero failures through those groups. UI 04
+  underway at 06:17 UTC. Full hold and release gates still open.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from

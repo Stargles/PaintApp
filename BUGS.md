@@ -5,23 +5,6 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
-## Live cut and To Cross previews failed a combined check — Dec 28
-
-9856645b in 030527, UI 03. CuttingModesUITests /
-testCutAndToCrossBothPreviewLiveWithDifferentCommitTiming.
-Confirm which picture or action failed and rerun it alone on
-the same binary. The Dec 21 incident does not establish a cause
-here. See TODO combined checks.
-Video confirmed a real cut before lift, retained after release.
-One successful picture replacement for one crossing tripped an
-assertion requiring two. The sweep only crosses one horizontal
-mark. To Cross in that method was never reached. Recheck with
-several distinct intersections and keep the same requirement.
-43b8769d passed 4/4. Cut replaced the picture six times,
-To Cross three. All five pictures correct, including Undo.
-All ten deliberate faults caught, restored 4/4 at 045154. Full
-combined verification still required before closing.
-
 ## A refused brush cell blanks the stroke until refresh — Dec 28
 
 Experimental 227d5dac, 2048² vector drawing via simulated touch.

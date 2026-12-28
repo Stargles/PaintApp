@@ -5,15 +5,14 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 24% at 05:38 UTC. AC attached, 80% battery. One build
+Meter 28% at 06:17 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
-050622 on 43b8769d compiled but ran zero tests at 4.98%
-idle after first boot. Temporary runner now waits for recovery.
-59 pressure and 40 photo checks clean. The only native slot
-belongs to 051941 on 43b8769d, started 05:19 UTC. Logic 2,073
-passed plus two expected skips. UI 01 from 05:37 UTC. Inspect
+051941 on 43b8769d has the only native slot. Logic 2,073 and
+two expected skips. UI 01–03 all passed, 77/77 with both the
+brush import and Cut verified on screen. UI 04 from 06:17 UTC.
+Warmup and same-slot pressure recovery both worked. Inspect
 ~/PaintWork/dec26-combined/NOTES.md before any restart.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
