@@ -887,6 +887,15 @@ build and the pre-scheduler base, pictures compared).
   UI 06 passed 30/30 including the five-layer stroke, pan,
   retained ink, erase and frame step. Total 2,229 passed, three
   expected skips. UI 07 running 07:20 UTC, 184 still scheduled.
+  UI 07 passed 28/28, UI 08 30/30 and UI 09 30/30.
+  UI 10 stopped after 21/22. SceneRecordingUITests could not
+  find Record my actions in the layer, blend and selection case.
+  2,338 passed, three expected skips, one failure, 74 unrun.
+  Keep all evidence. Inspect the real menu, launch condition
+  and driver. Isolate the exact method on unchanged binaries.
+  Reconcile the remaining IDs before any further long run. No
+  unreviewed bulk rerun. Retain full official release checks and
+  a complete final pass. No new owner recording requested.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from

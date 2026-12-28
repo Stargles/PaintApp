@@ -5,16 +5,16 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 29% at 07:20 UTC. AC attached, 80% battery. One build
+Meter 36% at 08:34 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
-051941 on 43b8769d has the only native slot. Logic 2,073 and
-two expected skips. UI 01–06 ran 157 cases. 156 passed and
-one optional Guide scene skipped. Brush import, cuts and
-five-layer gestures passed. UI 07 from 07:20 UTC.
-Warmup and same-slot pressure recovery both worked. Inspect
-~/PaintWork/dec26-combined/NOTES.md before any restart.
+051941 on 43b8769d stopped in UI 10 at 08:33 UTC. Through
+UI 09 all green, UI 10 passed 21/22. 2,338 passed, three
+expected skips, one failure and 74 unrun. Record my actions
+was not found in SceneRecordingUITests. Preserve the build,
+inspect the actual menu and run the one failed method alone.
+See ~/PaintWork/dec26-combined/NOTES.md. No full retry yet.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
 passed and two expected skips. UI 01 passed 23/23 and UI 02 passed

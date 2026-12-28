@@ -5,6 +5,13 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## Record my actions not found during the layer-stack check — Dec 28
+
+Combined 051941 UI 10 on 43b8769d. SceneRecordingUITests
+failed at PaintUITestCase.swift:1542 before its three stack
+changes. Inspect the visible menu, accessibility and test
+preconditions. Rerun the same method alone. See TODO.
+
 ## A refused brush cell blanks the stroke until refresh — Dec 28
 
 Experimental 227d5dac, 2048² vector drawing via simulated touch.
