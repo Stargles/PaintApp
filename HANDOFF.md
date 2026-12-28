@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 96% at 20:55 UTC. AC attached, 80%. One build
+Meter 96% at 20:59 UTC. AC attached, 80%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
@@ -22,14 +22,18 @@ Six-frame tile measurement compiled 204048. Both that run
 and unchanged reuse 205011 stopped on persistent pressure
 during warmup. Zero small or large tests ran. Source clean,
 hashes checked, simulators removed. No further boot loop.
-After reset and fresh guards, run from PaintApp-dec28-hsv
+After cleanup system memory rose to 65% and swap fell
+by almost 1 GiB. One final fresh guard on this improved
+host while below 97%, from PaintApp-dec28-hsv
 `bash ~/PaintWork/dec28-hsv/run-hsv-tile-probe-reuse.sh`.
 See ~/PaintWork/dec28-hsv/hsv-tile-probe-prepared for the
 exact partial and whole-file checks. Keep builds 115543,
 190457, 195302 and 204048. Dry integration bbe47785 with
 1f14279f on main clean, 53 commits from 62f65a6f and
 86 files. App and test tree identical, main records exact.
-No branches moved. Recheck at actual integration.
+No branches moved. See dec28-hsv/combined-plan-bbe47785-dry
+for the new 2,785 candidate IDs. Reconcile on final source
+before testing and recheck actual integration.
 No validity change or full repeat. Keep the original guard.
 No new long run at 97%. Check the shared meter first.
 

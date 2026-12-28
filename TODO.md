@@ -53,12 +53,12 @@ on this exact disposable path reduced 1.1 GiB to 181 MiB.
 DerivedData-combined-run-f20783e1ef33d2597c1401c673bd9a3af674838f-20261228T105011.
 Retained index, module caches, logs and all prior results.
 Current 115543 app, test and execution hashes verified unchanged.
-  Scoped Xcode clean on spent paired HSV, brush diagnostics,
-  graphics transfer and fault builds reclaimed about 4.6 GiB
-  more. See ~/PaintWork/dec28-hsv/SCRATCH-INVENTORY.md and
-  both NOTES. Check superseded debug intermediates at handoff.
-  Keep active binaries, unfinished comparison evidence, logs and
-  projects. No change to existing system or Xcode settings.
+Scoped Xcode clean on spent paired HSV, brush diagnostics,
+graphics transfer and fault builds reclaimed about 4.6 GiB
+more. Final clean on four superseded disposable builds
+recovered 3.79 GiB. Intact external receipts and all four
+kept build hashes. See ~/PaintWork/dec28-hsv/cleanup-final-20261228T2054/COMPLETE.
+Available space 61 GiB. No user or comparison data deleted.
 The Dec 9 base and Dec 7 comparison worktrees account for the two
 large older build folders. Retain them. The Dec 9 checkout contains
 an uncommitted benchmark. No old comparison or user files removed.
@@ -474,9 +474,12 @@ The passing counts below do not measure feature completion.
   Built 204048 and checked again 205011 on identical bbe47785
   binaries. Pressure 2 throughout both warmups, zero tests
   launched. Clean private teardown. Do not loop the boot.
-  After the reset and healthy guard, reuse the exact compiled
-  diagnostic with the command in HANDOFF. Verify 53 commits
-  off 62f65a6f, same application and tests before any merge.
+  After cleanup available memory recovered from 60% to
+  65% and swap used fell by nearly 1 GiB to 2,551 MiB.
+  If that improvement holds, make one guarded attempt from
+  the compiled diagnostic with the same limits. No rebuild.
+  Keep hashes, small before large, stop on a pressure
+  refusal. No new long run at 97%. See HANDOFF for command.
   Measurement only. No product or grade validity changes,
   no bounding effects without the required device evidence.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
@@ -892,6 +895,16 @@ build and the pre-scheduler base, pictures compared).
   Treat the device case and 14 benchmarks separately. Retain
   the original timing limits. See the Cut Undo issue above
   before another full attempt.
+  On successor bbe47785 include all direct callers as well.
+  See ~/PaintWork/dec28-hsv/combined-plan-bbe47785-dry/README.md.
+  Original class group now 2,460. Fourteen more full logic
+  classes add 265. Include 59 PerfBaseline and one effect
+  timing separately for 2,785 total. Audit the 17 deferred
+  benchmark IDs and separate device case. Verify the 53 picks
+  off 62f65a6f and eight changed files against parent blobs.
+  Update the external plan's candidate check, never skip it.
+  Preserve every prior guard and reconcile expected IDs.
+  Dry selection only. No claim of a passed gate.
   No automatic cross-run reuse. Incomplete results can guide focused
   investigation only. Require the full hold and official release checks.
   Follow TESTING.md. On failure stop, save the exact evidence and drive
