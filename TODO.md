@@ -843,6 +843,15 @@ build and the pre-scheduler base, pictures compared).
   records from local main. Recheck on the final head.
   050622 began Dec 28 05:06 UTC on 43b8769d, clean 2,416
   grouped checks. Keep one worker on the single native lane.
+  050622 clean compile succeeded. No test launched. At first
+  boot the host had 4.98% idle, below the 5% guard. Pressure
+  normal. Add a bounded private-simulator warmup under the same
+  lock in the temporary runner, as in the verified class script.
+  No change to thresholds. Require consecutive healthy samples.
+  Stop on persistent or critical pressure, failed checks, stale
+  identity or lost ownership. Preserve this evidence and start
+  all 2,416 fresh. No previous results credited. Reuse only
+  exact verified compilation if safe. No official tool changes.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -1644,6 +1653,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   case and name the limiting operation if there is no safe route.
   No large run or product edit before review. Keep a real iPad
   measurement separate from these simulator checks.
+  Initial audit on the brush branch. Before actual host bounds
+  arrive, a nonempty vector layer may request native pixels.
+  The live pair and nonstreaming bake can also request full
+  surfaces. The highest-priority work can exceed the admission
+  budget. The allocation ledger records these after allocation.
+  Do not trust it as a guard. Check real requests first on a
+  small seeded board and an empty control, with and without
+  pre-allocation interception. No large run until safe.
   **Repeated edits, Dec 27.** On the 48cab21a editor base, exercise
   several edits, reopen the cached picture and force eviction within a
   small test directory. Compare files actually left on disk with the
@@ -2267,6 +2284,13 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   in the test only. Preserve the 15s assertion, real files, held
   lifetime, pixel, pan, zoom, pressure and Undo checks and the
   real scheduler. No product or priority change.
+  b69cfdd5, test change 43bbf80a, removes the artificial vector
+  worker sleep in that one test. The 30s bake and 15s assertion
+  remain. Require the same held owner and complete revision with
+  no scratch and no premature retirement through both reads and
+  before Undo. Require release on Undo. While the combined
+  boot check is prepared, use the short slot to run this case
+  alone. Do not add another delay if the real handoff works.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing
