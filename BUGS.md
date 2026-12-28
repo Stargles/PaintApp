@@ -12,6 +12,10 @@ did not call tools/stage-photo-tip.sh. In BrushMenuUITests the photo
 tip mark failed the height check at line 364. The case reads the
 latest photo in its simulator. Check the selected asset and the
 required fixture separately. No product regression established.
+Both original picks were stock flowers. The unchanged build drew
+the vertical black tip correctly both times after importing the
+real 40×200 test PNG into a private simulator. Isolated 1/1.
+Confirm the temporary runner stages it in the combined batch.
 Never run this case on Kevin's device. See TODO and
 ~/PaintWork/dec26-combined/NOTES.md.
 

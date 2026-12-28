@@ -729,6 +729,16 @@ build and the pre-scheduler base, pictures compared).
   launch. ~/PaintWork/dec26-combined/FIXTURES.md confirms this
   is the only external fixture for the 2,416 scheduled cases. Both
   image exports come later. The official suite excludes all three.
+  Isolated case on a fresh simulator with the correct 40×200 photo
+  passed 1/1 on the unchanged binaries. Both picker selections
+  showed the staged image and both drawings showed the vertical
+  black bar. The asset matched the source byte-for-byte. No product
+  edit. See photo-tip-isolate-20261228T024056. Earlier staging-only
+  attempt launched zero tests because the script's temporary path
+  differed. The runner must check the imported item itself.
+  AC restored at 02:42 UTC. The lift probe has the native lane
+  from 02:44 UTC. After its cleanup recheck the complete combined
+  sweep in one hold on 9856645b with the fixture in place.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from

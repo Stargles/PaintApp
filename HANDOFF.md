@@ -5,15 +5,16 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 7% at 02:39 UTC, Mac 68% on battery. One build or test at a
-time, occasional queue tables, clean throughout. Release controls
-passed 7/7. Combined 013651 stopped after logic on pressure.
-015554 passed logic with two optional skips and UI 01 (23/23).
-UI 02 had 24/25. The temporary runner omitted the vertical photo
-required by BrushMenu, and the simulator selected stock flowers.
-Keep original evidence. See ~/PaintWork/dec26-combined/NOTES.md
-and FIXTURES.md. Correct the private simulator setup. Take the
-16K pen-lift slot before restarting the combined 2,416 tests.
+Meter 8% at 02:44 UTC. AC power returned, 67% charging. One build
+or test at a time, occasional queue tables, clean throughout.
+Release controls 7/7. Combined 013651 stopped on pressure. In
+015554 logic had 2,073 passes and two expected skips. UI 01
+23/23, UI 02 24/25. BrushMenu used flowers because its expected
+vertical image was missing from the simulator. The same build
+passed 1/1 after staging. See ~/PaintWork/dec26-combined/NOTES.md.
+The temporary lift test on 227d5dac has the lane from 02:44 UTC.
+Remove via lift.py --liveboard-22dfcf26 before changing anything
+in that tree. Then rerun all 2,416 on 9856645b with the fixture.
 Keep both old-code comparisons open. The 16K pen-lift and
 manual layer probes have runnable briefs. See TODO 32 and 20.
 Latest confirmed origin/main 62de2409. Only records changed on local main
