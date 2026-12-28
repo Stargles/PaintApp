@@ -909,6 +909,16 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    checks. No roster or product edits, no run during the clean
    controls or the combined suite. Separate instrumentation from
    unmodified evidence. Avoid new work if the existing logs suffice.
+   Dec 28 01:35 UTC, clean restored 9856645b, Release. Seven of
+   seven tests passed in the exact order. Current ring 6/6 walks
+   and exact pixels. Both old ring cases 34/24 and max two steps.
+   Independent same-order census check failed on the sixth row
+   only. Ordinary old ring CG ended with 1 vs 2 MiB of mask cache
+   and 186 vs 185 evictions. All other fields exact. The 329 group
+   has different cumulative data. Keep this separate from both
+   old-code mismatches. No threshold change or further reruns.
+   See ~/PaintWork/dec26-hide/NOTES.md and clean run T012154.
+   Verified no active build, simulator or source change.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each

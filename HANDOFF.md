@@ -5,9 +5,9 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 1% at 01:20 UTC. Single build or test at a time, occasional
-whole-queue tables and cleanup throughout. TODO 192 seven clean
-Release controls first, then the combined batch on 9856645b.
+Meter 3% at 01:35 UTC. Single build or test at a time, occasional
+whole-queue tables and cleanup throughout. Clean Release controls
+passed 7/7. The combined batch on 9856645b is next.
 Keep both old-code comparisons open. The 16K pen-lift and
 manual layer probes have runnable briefs. See TODO 32 and 20.
 Latest confirmed origin/main 62de2409. Only records changed on local main
@@ -31,11 +31,11 @@ a real hide and show. See ~/PaintWork/dec26-layertrace/fidelity.
 Both probes reversed. Next paper-colour version ready under
 fidelity/paper, offline only. The grouped Release comparison had
 the same order but different failing cases. No 269. See TODO 192.
-The source was restored on 9856645b before the last reset. Clean
-Release checks resumed at 01:21:54 UTC. See
-~/PaintWork/dec26-hide/NOTES.md. Next run the combined plan.
-The new order guard rejects mismatched test sequences. Separate
-from this, the two manual
+Clean 9856645b passed 7/7 Release on Dec 28 01:35 UTC. All six
+pictures and counts match. Separate memory check failed, sixth
+row differed 1 vs 2 MiB masks and 186 vs 185 evictions. See
+~/PaintWork/dec26-hide/NOTES.md. All temporary files restored.
+The order guard rejects mismatched sequences. The two manual
 recorder checks from 55d73e9c confirmed missing display evidence.
 Four screenshots showed correct order. An independent automatic
 history sample included both layer taps but no artwork or project
