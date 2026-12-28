@@ -2073,13 +2073,22 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   No dense brush stress, public limit change or user content.
   Report bytes, reads, grants, refusals and cleanup, and distinguish
   prepared export from a cold render or interactive 16K editing.
-  ~/PaintWork/dec26-liveboard/square/NOTES.md has both unbuilt
+  ~/PaintWork/dec26-liveboard/square/NOTES.md has both opt-in
   selectors. Use the midpoint 16,383×8,193 first (544 reads). Only
   launch 16,383² (1,024 reads) after exact pixels and measured
   headroom. Same Debug build, fresh instances for each. Independent
   verifier accepted three tiny valid cases and rejected 12 corrupt
   ones. No whole decode. The system encoder's own allocations
   remain unmeasured at these heights.
+  Dec 28 23:56 UTC, first native midpoint on 227d5dac. Built
+  both, launched only testSquareStill8193. Host memory pressure
+  stopped it after 71 RSS samples, 281,804,800 bytes highest,
+  below its 512 MiB limit. Baseline footprint 40,667,416 bytes.
+  No completed measurements of export, no verified PNG. Hold
+  the full square. Source restored, build and private simulator
+  removed. Keep square8193.watch.json, log and xcresult. Any
+  new probe needs its own evidence and safe startup before
+  measurement. Keep all the resource and correctness limits.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and

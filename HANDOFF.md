@@ -11,10 +11,10 @@ The 23:44 UTC cold boot stopped before either measurement.
 Do not repeat it unchanged. No workers survived the app
 restart. A source-only exception for stable parked swap is
 pending Kevin's answer. No exception for native workloads.
-Next independent check is TODO 32's guarded export from
-prepared tiles at 16,383 × 8,193. Follow the exact sequence
-in ~/PaintWork/dec26-liveboard/square/NOTES.md, only proceeding
-to a square after reviewing midpoint pixels and peak usage.
+TODO 32, prepared export at 16,383 × 8,193 interrupted
+by the host memory guard. No square authorised. See below.
+Next independent checks are TODO 40's original sketches
+on c05e9174, then its standalone edge audit. Serial only.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
 which has the exact app and tests of tmp/dec26-combined
@@ -183,7 +183,12 @@ Re-fetch before integrating.
   and ~/PaintWork/dec28-hide-order. No old-code trace run yet.
 - TODO 32. PNG widths 16,383 at 1,153 and 2,049 rows exact, 96 and
   160 reads. Grant grew 1,408 bytes. See ~/PaintWork/dec26-liveboard/wide
-  and square. Prove 8,193 rows before a 16,383² still on clean 227d5dac.
+  and square. 23:56 UTC on 227d5dac, 8,193 rows started. Host
+  memory guard stopped the run, 71 RSS samples, high 281,804,800.
+  No PNG verified. Temporary changes, build and simulator gone.
+  Keep the result, use a fresh evidence folder for any retry.
+  Check the host after simulator startup before retrying. No
+  larger run until all midpoint checks pass.
   Render both keyboard options at ~/PaintWork/dec27-picker/views for
   the SE 3 Create problem. Gallery checks in dec26-smallview/reopen.
 - 3D. 53/53 samples with and without explicit refresh. The host was
