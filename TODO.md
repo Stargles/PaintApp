@@ -969,6 +969,9 @@ build and the pre-scheduler base, pictures compared).
   lengthening UI deadlines or relaxing any thresholds. Recheck
   actual daemon state after boot and after the warning when
   possible. Reuse the exact verified binary after cooling.
+  Startup runner prepared with three 15-second calm intervals,
+  then original five samples. Verify zero tests on 091745 and
+  match all binary hashes before and after. No service edits.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -1794,6 +1797,20 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   unexpected failure. Preserve logs and remove the disposable
   old build and simulator. No pressure on the old presenter.
   No larger test, new product policy or effect on release.
+  09:28 UTC. Observer valid. Both 1024² editor launches chose
+  full size at viewport nil or zero. Two pair surfaces and a bake
+  allocated before the viewport measured 2,048 × 1,580. Only the
+  prepopulated drawing requested a native vector pass, granted
+  4,194,304 bytes and allocated 4,194,304 bytes for LayerPicture.
+  First visible white and blue matched. The strict control refused
+  the pair and bake and did not reach the expected vector check.
+  1/2 passed. Overlay removed, old comparison held. Preserve the
+  earlier refusal. Run one separate seeded 1024² diagnostic which
+  allows those safe small parents and refuses only native vector
+  work before allocation. Prove denial with a positive check, not
+  a timeout. Confirm the old visual comparison separately. Hold
+  larger sizes. Plan a bounded startup path from the first actual
+  layout for empty and drawn scenes, respecting existing behavior.
   **Repeated edits, Dec 27.** On the 48cab21a editor base, exercise
   several edits, reopen the cached picture and force eviction within a
   small test directory. Compare files actually left on disk with the

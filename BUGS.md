@@ -19,6 +19,15 @@ check failed for recorder.share in the adjacent manual recording
 test. Retain that red and verify all four classes after correction.
 See the 051941 footage. No app failure established.
 
+## Before editor layout the app allocates whole images — Dec 28
+
+Experimental 32e1102a. Two private 1024² editor opens chose
+whole pictures for both pair and bake before any real viewport.
+The drawn scene also allocated a 4,194,304-byte LayerPicture.
+Empty did not. Refusing the first requests prevented the vector
+probe from firing. Isolate that check before considering any
+larger editor launch. See TODO 32 and editor-16k-audit.md.
+
 ## Temporary blocky edges when zooming a held stroke — Dec 28
 
 Experimental 32e1102a after lifting, before the normal layer

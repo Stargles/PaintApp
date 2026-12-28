@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 43% at 09:17 UTC. AC attached, 80% battery. One build
+Meter 44% at 09:28 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -25,9 +25,11 @@ to CPU load at boot. All 92 earlier static faults and
 67 recorder checks caught. Restore the 21 on the same binary
 after a short 16K slot, preserving CPU and memory checks.
 Both brush arms failed only the same two first zoom samples.
-First zoom is visibly blockier than settled detail. Next gap
-is reserved for the small startup probe then the 227d5dac
-comparison. See TODO 32 for limits. No native grant yet.
+First zoom is visibly blockier than settled detail. 09:28
+small 1024² opens confirmed the early allocation on both
+scenes. 1/2. Strict refused pair and bake first. Next
+isolate the vector guard. Old comparison still pending.
+See TODO 32 and ~/PaintWork/dec28-brushjoin/editor-16k-audit.md.
 See ~/PaintWork/dec26-combined/NOTES.md. No full retry yet.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
