@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 48% at 09:56 UTC. AC attached, 80% battery. One build
+Meter 49% at 10:03 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -18,18 +18,17 @@ Previous 051941 on 43b8769d stopped in UI 10. 2,338 passed,
 three expected skips, one failure and 74 unrun. Include all plus
 FlightRecorder's three tests in a fresh 2,419, same app as
 9856645b. Do not combine partial runs. Fresh plan green.
-After sole slot returns and cools, in the combined checkout run
-bash ~/PaintWork/dec26-combined/run.sh f20783e1ef33d2597c1401c673bd9a3af674838f dab hide a5 grid tap brushorigin
-Only one test or build in flight.
-09:52 UTC, sole slot to 32e1102a single 1024² native refusal,
-then the old 227d5dac stroke comparison on success. Both brush
-arms had blocky edges on first zoom. The earlier 1024² opens
-confirmed early whole allocation on both scenes. Strict refused
-pair and bake first. Narrow 095256 passed. First native walk
-blocked before allocation, subsequent safe 1024² draw appeared.
-Next separate old presenter, then TODO 32 cold startup checks.
+Run 100425 started Dec 28 on f20783e1, sole native slot,
+2,419 from scratch. See ~/PaintWork/dec26-combined/NOTES.md
+and that run directory for the last complete group. No other
+native work. Reconcile actual IDs before integration.
+16K 095656 old presenter control 1/1 with first zoom 15/10
+versus new 134/119, same transform. New visible regression
+in experimental brush only. Keep both thresholds. Cold startup
+1024² did allocate all three before layout. Narrow refusal
+095256 passed including a real later picture. Source only now
+on the separate startup regression pending the native lane.
 See ~/PaintWork/dec28-brushjoin/NOTES.md.
-See ~/PaintWork/dec26-combined/NOTES.md. No full retry yet.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
 passed and two expected skips. UI 01 passed 23/23 and UI 02 passed

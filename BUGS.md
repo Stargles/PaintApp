@@ -34,7 +34,11 @@ Experimental 32e1102a after lifting, before the normal layer
 picture is accepted. Two first-zoom probes registered 134 and
 119 instead of below 100. Pressure and resident frames matched
 exactly. Once sharp detail arrived these became 15 and 10.
-Compare the older synchronous presenter under the same hold.
+Compared under the same hold. On 227d5dac both probes were
+15 and 10 on the first and settled zoom pictures. The same
+transform at the same coverage means a real first-picture
+regression in the new asynchronous presenter. The first pan
+also differs by 1,142 pixels. The settled versions are exact.
 See ~/PaintWork/dec28-brushjoin/ab-20261228T090732-comparison.
 
 ## A refused brush cell blanks the stroke until refresh — Dec 28

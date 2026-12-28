@@ -1000,6 +1000,9 @@ build and the pre-scheduler base, pictures compared).
   IDs. 67 pressure fixtures, 25 staging and 15 asset checks
   passed. Same existing boundary guard. 1.2 GiB of obsolete
   build products removed after preserving the proofs.
+  Fresh combined run 100425 on f20783e1 started Dec 28 UTC.
+  One slot, all 2,419 from scratch. Guard clear, pressure 1,
+  74 GiB free. Stop on failure and retain reconciled groups.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -1877,6 +1880,9 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   baseline pictures and counts and exercise invalidations and
   mutations. No large editor check without broader hard bounds
   and no public limit, appearance or release candidate changes.
+  Use tmp/dec28-startup from origin/main advanced to 4681c937.
+  Same code and tests as 227d5dac without the experimental brush.
+  Confirm cold code identity before attributing the traces.
   **Repeated edits, Dec 27.** On the 48cab21a editor base, exercise
   several edits, reopen the cached picture and force eviction within a
   small test directory. Compare files actually left on disk with the
@@ -2570,6 +2576,21 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Use focused-plan.py --legacy, one method, 64 MiB. Verify
   no I/O, actual presenter stage and release, same pose, both
   edge probes and the other real gestures, then reverse.
+  095656 legacy 1/1. First zoom was already level zero at
+  15/10 on 227d5dac. Same transform, same coverage on the
+  new code, 134/119 at first, 15/10 settled. Old pan and
+  Undo passed. New transient loss confirmed independently
+  of source eviction. Retain that failure, no softer threshold.
+  Compare the aligned captures with Kevin before accepting
+  any trade-off. Seek a sharp bounded route, no blocking I/O,
+  precomputed full surface or change to the release candidate.
+  Clean reversal, disposable 1.1 GiB build removed.
+  Matched exposed pictures. First zoom changed 5,202 pixels,
+  first pan 1,142. Lift, settled zoom, settled pan and final
+  retirement matched exactly. Both pressure and resident
+  behaved the same. Kevin shown old, temporary and settled
+  real pixels from legacy-20261228T095656-comparison.
+  Retain the original sharpness checks for both transitions.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing
