@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 88% at 19:47 UTC. AC attached, 80%. One build
+Meter 90% at 20:00 UTC. AC attached, 80%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -67,7 +67,11 @@ bytes but exact ledger high 934,709,576 vs 931,135,488.
 Matched identity traces proved a 7,380,000 byte upload
 charged twice during grant → cache transfer. Old real
 excess independent. 13 → 54 chunks all Metal, no fallbacks,
-identical drawings and walks. Atomic transfer proof next,
+identical drawings and walks. bbe47785 commits the atomic
+transfer in MemoryBudget and MetalCompositor with four
+new tests. Built, zero tests started before warm guard
+stopped for elevated pressure. Reuse verified binaries
+on one fresh private sim for benchmark and 202. Design,
 see ~/PaintWork/dec28-hsv/peak-trace-prepared/TRANSFER-ASSESSMENT.md.
 See ~/PaintWork/dec28-hsv/REGRESSION-DESIGN.md.
 Keep ee296af8 unchanged. No combined credit across runs.

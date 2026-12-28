@@ -438,6 +438,10 @@ The passing counts below do not measure feature completion.
   and bad inputs. No artificial trim. Verify original five
   drawings, exact peak, normal and constrained paths, real
   Playcheck, relevant callers and deliberate faults.
+  bbe47785 built with four new budget logic checks. On
+  the first attempt pressure stayed high at warmup. Zero
+  tests started. Retain proof and reuse the exact compiled
+  files when host and simulator meet the existing limits.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
