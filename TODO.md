@@ -410,6 +410,15 @@ The passing counts below do not measure feature completion.
   Verify constrained and roomy cases, cold and warm, exact
   pixels, gate and live answer speed. If a smaller strip is
   needed prove the real tradeoff. No per-machine constants.
+  b9d5e409 failed all five budget assertions before edits,
+  global peak 1,168,964,576 bytes. No pixel or traversal
+  failures. See ~/PaintWork/dec28-hsv/REGRESSION-DESIGN.md.
+  Adjust live graded strips using the existing memory and
+  price calculation under cache pins. Keep the flat answer
+  and background policy. Check exact boundary, constrained
+  and large budgets and feathered or non-neutral results.
+  Run the real Playcheck on the eventual candidate. Count
+  a pass only with the old timing, pictures and limits.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
