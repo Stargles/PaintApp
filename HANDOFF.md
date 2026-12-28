@@ -1,15 +1,15 @@
 # Handoff
 
-## Resume here — Dec 27 Eastern, stopped at reset
+## Resume here — Dec 28 UTC, active
 
-Kevin asked for a checkpoint and stop on the actual reset. Observed
-96% → 1% at 7:11:45 pm Eastern Dec 27 (00:11:45 UTC Dec 28).
-No combined batch started. On his next continuation, use TODO 192
-for the missing seven restored Release checks, then the combined
-plan on 9856645b below. Keep both old-code comparisons open.
-The 16K pen-lift and manual layer probes also have runnable briefs.
-One build or test at a time. Clean as you go. Give occasional
-whole-queue tables. Verify current usage and power before starting.
+Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
+reset. Work until the next actual reset, estimated Dec 28 around
+7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
+Meter 1% at 01:20 UTC. Single build or test at a time, occasional
+whole-queue tables and cleanup throughout. TODO 192 seven clean
+Release controls first, then the combined batch on 9856645b.
+Keep both old-code comparisons open. The 16K pen-lift and
+manual layer probes have runnable briefs. See TODO 32 and 20.
 Latest confirmed origin/main 62de2409. Only records changed on local main
 since sync. Push failed with Keychain unavailable (-25291). Keep local
 commits and retry when credentials are back, without repeated prompts.

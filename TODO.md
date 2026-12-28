@@ -11,6 +11,15 @@ Every status report to the owner lists this queue with each item's state, not on
 "Installed" means verified on Kevin's iPad. "Merged" means on `main`. A worker branch is neither.
 Numbers are stable; a gap is a finished item.
 
+**Dec 27, 8:20 pm Eastern.** Kevin resumed the full queue through
+the next reset, expected around 7 pm Eastern Dec 28 (00:00 UTC
+Dec 29). Monitor the actual meter, checkpoint and stop when it
+resets. The last reset already happened. At 01:20 UTC Dec 28 it
+showed 1% used, the Mac on 36 W external power at 80% and 80 GiB
+free. Start with the seven clean Release checks in 192, then
+verify the combined candidate. Continue independent feature work
+and keep the serial test lane, cleanup and full install gate.
+
 **Dec 26, Kevin resumed the handoff.** Continue the five Dec 23 branches, check the two iPad
 reports in 20 and 32 against the installed build and the current work, and give occasional
 whole-queue tables. Install a well-tested build on his iPad when most of the work is in and
