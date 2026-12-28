@@ -12,9 +12,12 @@ Release controls 7/7. Combined 013651 stopped on pressure. In
 23/23, UI 02 24/25. BrushMenu used flowers because its expected
 vertical image was missing from the simulator. The same build
 passed 1/1 after staging. See ~/PaintWork/dec26-combined/NOTES.md.
-The temporary lift test on 227d5dac has the lane from 02:44 UTC.
-Remove via lift.py --liveboard-22dfcf26 before changing anything
-in that tree. Then rerun all 2,416 on 9856645b with the fixture.
+The normal pen-lift gesture on 227d5dac passed, refusal arm
+stopped at its first white point. Guard reversed at 02:53. The
+same worker retains the native lane to record the trace and later
+gestures without stopping at that mismatch. Check the overlay is
+off before any after-lift work. Then rerun all 2,416 on 9856645b.
+Private photo staging guards ready. See TODO 32.
 Keep both old-code comparisons open. The 16K pen-lift and
 manual layer probes have runnable briefs. See TODO 32 and 20.
 Latest confirmed origin/main 62de2409. Only records changed on local main

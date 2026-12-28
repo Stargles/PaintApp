@@ -739,6 +739,10 @@ build and the pre-scheduler base, pictures compared).
   AC restored at 02:42 UTC. The lift probe has the native lane
   from 02:44 UTC. After its cleanup recheck the complete combined
   sweep in one hold on 9856645b with the fixture in place.
+  Temporary photo staging verifies the private simulator ID,
+  launch order, latest PNG dimensions, colour, time and exact
+  bytes before UI 02. The runner clears both runtime overrides.
+  Offline guards passed 25 shell, 15 fixture and 23 pressure cases.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -2082,6 +2086,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   short native slot while the combined simulator setup is being
   corrected. Remove and verify the temporary gesture overlay
   before adding any after-lift test. No product edits.
+  Dec 28 02:53 UTC, 227d5dac. The ordinary gesture completed all
+  stages. The refusal arm's first sampled point was white. The UI
+  run stopped before collecting its trace. Keep the original red.
+  Add an isolated diagnostic that reads the trace before the first
+  check and continues to collect screenshots after a mismatch.
+  Keep every check, the original gesture and timing. Establish the
+  actual refusal, first and settled marks, later edit and both
+  Undos before interpreting the white point.
   **Current-size brush check, Dec 27.** On tmp/dec26-liveboard
   0ac02cc7 isolates the first edit on a 64² surface after a spill,
   at zero and offset positions. Proposed 38afbdd7 removes the second
