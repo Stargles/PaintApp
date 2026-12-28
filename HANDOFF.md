@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 41% at 09:07 UTC. AC attached, 80% battery. One build
+Meter 42% at 09:12 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -18,10 +18,12 @@ passed on the same binaries. Correct the shared test driver
 only. 516b1658 passed 20/21. The original method is green.
 The new visibility check missed recorder.share in the second
 case. See TODO. FlightRecorder adds three IDs, now 2,419.
-Brush A/B has the slot since 09:07 UTC.
-On 32e1102a the pressure step now works and frees all source
-bytes, but a first zoom sample was 134 vs <100. See TODO 32,
-~/PaintWork/dec28-brushjoin/complete-20261228T083906.
+The 12-item list scrolled past the newest Share button.
+Recorder has the lane for the isolated check and full four
+classes with a bounded scroll toward the correct target.
+The brush A/B is complete. Two first-zoom samples failed
+identically under both ordinary and forced pressure. Exact
+pan and Undo looked correct. See TODO 32.
 See ~/PaintWork/dec26-combined/NOTES.md. No full retry yet.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073

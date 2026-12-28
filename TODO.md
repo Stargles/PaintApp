@@ -937,6 +937,19 @@ build and the pre-scheduler base, pictures compared).
   Preserve the negative position guard and protect the complete
   manual recording journey, including the earlier stroke.
   Pressure warning cleared on private simulator cleanup.
+  Recording stopped and both strokes remained. The run with
+  FlightRecorder had 12 list entries. The first swipe passed
+  the newest recording, then continued toward older ones. The
+  seven-item list had all fit. No exact AX rectangle survives
+  for the failed run. Retain the full list. Isolate the exact
+  method under 516b1658. Use the actual settled target to
+  choose direction and bounded movement. Recheck before each
+  drag, wait for hittability when already visible, never select
+  another row. Match the newly saved file and its two strokes.
+  Cover overshoot and movement in the geometry controls.
+  Repeat all four classes in the order with all 12 recordings.
+  Single-method triage and the reviewed correction have the
+  lane after the large-canvas comparison. No concurrent jobs.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -2424,7 +2437,16 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   focused-plan.py --held-ab. Run the two cold launches, verify
   actual exposure and matched pose before comparing first zoom,
   accepted detail and Undo. Reverse exactly, no release change.
-  The two matched methods have the only slot from 09:07 UTC.
+  The two matched methods ran from 09:07 UTC. Both failed at
+  only the same two first-zoom samples, 134 and 119. Pressure
+  released 1,747,968 source bytes, wrote 49 tiles and 78,224
+  bytes, read 24 on detail and 48 more after pan. Resident
+  retained the source with no disk access. Exact zoom and pan,
+  first pan, Undo and retirement all passed. Source, disk and
+  tile charges zero after release. 32e1102a clean, no overlay.
+  Determine if this is equally different from the older display.
+  Keep both failures visible. Do not treat equality between two
+  new-code variants as evidence that they match the old picture.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing
