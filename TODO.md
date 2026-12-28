@@ -335,6 +335,11 @@ The passing counts below do not measure feature completion.
   rose by 139 and 161. These intervals include other work. No exact
   per-frame attribution. Use normal combined checks first, optional
   uncompiled diagnostic only in isolation if needed.
+  Dec 28, ee296af8 also missed the HSV limit, bar 2–3
+  at 30.1 s. Compare this with the unchanged isolated
+  Playcheck and the earlier traces. Keep the original result
+  and the 30 s gate. Trace actual frame work if needed without
+  changing the measurement or attributing a cause by timing.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
@@ -363,16 +368,14 @@ The passing counts below do not measure feature completion.
   changing deadlines. Compare a normal prior-frame control to
   the live case. Capture task acceptance, stale revision, retry,
   cancellation/queue, memory requests and stacks if slow.
-  No app change until there is a matched failure. Preserve
-  the 88 still unseen cases for separate diagnosis and a final
-  complete run. Do not restart hours of tests blindly.
-  Check only the 88 not reached on 115543. Same verified
-  binary for UI 12–15, four groups, 81 tests with six
-  staged opt-ins. Photos only on a synthetic private
-  simulator. Isolated Hide and Playcheck on the exact source
-  as documented. No prior result credit and no changed
-  thresholds. Stop on an actual failure.
-  While those run prepare matched live/landed Undo probes.
+  No app change until there is a matched failure. Do not
+  restart hours of tests blindly. On the unchanged build the
+  remaining 88 ran separately. 75 ordinary passes, six staged
+  opt-ins, Hide passed, five Playchecks passed and HSV missed
+  its deadline. Separate diagnostics only. Keep full serial
+  coverage for the combined run. Photos only on a synthetic
+  private simulator. Stop on an actual failure.
+  Match live and finished Undo timings on purpose.
   Use existing finite test-only bake delay in both arms
   only to set up the timing. Prove the actual picture at
   Undo. Require cancellation and first ink behavior, full

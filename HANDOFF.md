@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 76% at 16:15 UTC. On battery, 76%. One build
+Meter 78% at 16:58 UTC. On battery, 47%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -17,22 +17,27 @@ The uncut stroke was correct. After Cut Undo, the toast
 appeared and ink vanished. The background frame did not settle
 within 400s. The app kept answering. Video stopped after Undo,
 before the wait, and pressure was elevated. The next Undo/Redo
-test passed. 81 UI methods, one Hide and six Playcheck remain.
+test passed. The remaining 88 ran separately, see below.
 Warm isolated 153939 passed, 5.5s and 4.6s after the second
 Undo for Cut and Erase. Both ran with memory warning. Just
 before Undo the isolate was already baked, original still
 live. Match that exact phase, retain 400 seconds and the
-original pictures. Sole lane running remaining88-triage at
-155114 for UI 12–15 and then isolated Hide and Playcheck.
-Unchanged binary, diagnostics only. 45/45 in UI 12 and 13.
-UI 14 underway. Confirm power before the next long run.
-Pending and finished
+original pictures. remaining88-triage 155114 on the same
+binary reached all 88. UI 12–15 passed 75 with six opt-in
+skips. Hide showed correct pictures, Multiply and effect-off
+did not finish in their observation windows. Playcheck 5/6.
+HSV bar 2–3 still showing at 30.1s, clear on the next read.
+Host warning. Overall 81 passed, six skipped and one failed,
+diagnostics only. Granted scoped Xcode clean of superseded
+105011 and only the failing Playcheck method on the unchanged
+115543 binary. Confirm power before the next long run.
+Then match the two Undo timings. Pending and finished
 controls with finite delay prepared in stroke-undo-prepared.
 Confirm the phase when Undo runs. Separate artificial time
 in the trace while keeping the original 400s wall limit.
 Do not start a full repeat before the cause is checked.
 Do not reuse result counts from an incomplete run.
-Preserve prior build after cleanup rejection, see TODO.
+Preserve all remaining evidence. See TODO re cleanup.
 Current test-only revisions include 43b8769d Cut, 516b1658
 and f20783e1 recording and cfc96356 / ee296af8 slider.
 051941 stopped on Settings. Added three calls, corrected

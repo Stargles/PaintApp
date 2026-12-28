@@ -798,6 +798,11 @@ the fill. **Still red at the Move** once (1,175 MiB; the other run passed the Mo
 `VectorLayer:7012 +95 MiB [pastPeak]` overdraft — the Move lift's own cut (`tmp/dec8-movehide` changes it); not fixed here.
 
 ## Playcheck's HSV bound (30 s) is missed on a loaded Mac, origin/main too — December5
+Dec 28, ee296af8, remaining88-triage 155114. Playcheck
+passed five cases, missed HSV in the memory test. At
+30.1 s bar 2–3 still showing. A later assertion snapshot
+found the bar clear and no active bake. No exact end time.
+Memory pressure warning. See ~/PaintWork/dec26-combined.
 Dec 27, bc27a535, restored quick-stroke setup. Seven marks correct
 through Cut. Sole Debug Playcheck failure at 30.1 s, bar 3 still
 outstanding. First seen clear at the 33.6 s poll. The gap is the
