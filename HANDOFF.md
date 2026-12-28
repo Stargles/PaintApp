@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 83% at 18:41 UTC. AC attached, 69%. One build
+Meter 84% at 19:05 UTC. AC attached, 76%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -37,11 +37,12 @@ bar 2–3 still up at 30s, first clear at +37.63s. Host
 warning again. No precise finish or proof of cause.
 Undo 171541 matched live and landed at the first Undo.
 2/2 passed, pictures verified, delays finite, no stall.
-The active job was frame two in each case. 180820 tried
-the exact frame-one Cut. Finished control passed. Live
-arm missed the 14.056s readiness window, frame baked and
-app idle, no Undo tapped. Only the premise failed. Next
-observe the actual phase independently, see TODO.
+The active job was frame two in each case. 180820
+matched the finished frame-one Cut only. 184224 matched
+the live frame-one job at actual Undo history entry.
+Cancelled, restored, both pictures confirmed. Finished
+arm missed the token when it deferred and reissued.
+Keep the original failure open. No product edit.
 Matched HSV candidate red on the same bar 2–3. App peak
 1,227.6 MiB at +2.89s after commit during the live pair.
 Pair finished +5.249, first bake +5.251, final land
@@ -57,9 +58,10 @@ Scoped Xcode clean on both comparison DDs recovered about
 1.8 GiB. Results retained. Identical app on a4f9fe54 in
 tmp/dec28-hsv. ee903a84 test-only benchmark 1/1 passed.
 Exact reference images on 1/2/3/5 warm controls, all
-1,068,344,576 bytes held vs 888 MiB. See dec28-hsv/NOTES.md
-and TODO. Keep ee296af8 unchanged. No repeat of the full
-run before causes are addressed, no combining partial counts.
+1,068,344,576 bytes held vs 888 MiB. b9d5e409 adds
+actual cap and roomy walk assertions. Debug red granted.
+See ~/PaintWork/dec28-hsv/REGRESSION-DESIGN.md.
+Keep ee296af8 unchanged. No combined credit across runs.
 Current test-only revisions include 43b8769d Cut, 516b1658
 and f20783e1 recording and cfc96356 / ee296af8 slider.
 051941 stopped on Settings. Added three calls, corrected

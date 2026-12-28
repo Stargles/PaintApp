@@ -382,6 +382,14 @@ cancelled and Cut revision four accepted after a single
 no longer rendering. Diagnostic timed out waiting for its
 first gesture condition, zero Undo events. Separate from
 the original failure after Undo. Keep original red.
+184224 observed the real worker instead of a cached label.
+Live matched job 5, frame one. First Undo at +3.516s into
+14.0046 s wait, second +4.264s on same cancelled token.
+Old token cancelled after wait, job 6 accepted restoration,
+bar clear and pictures correct. The other arm deferred
+job 5 before the delay and eventually accepted job 11.
+Its entry condition was never met and it did not test Undo.
+No 400s post-Undo stall reproduced by these timings.
 
 ## Upper blue vector stroke disappears during the five-layer tap test — Dec 26
 

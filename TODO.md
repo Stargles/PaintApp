@@ -463,12 +463,15 @@ The passing counts below do not measure feature completion.
   First exact run 180820 matched the finished frame. In the
   live case the frame was accepted and the 14 s interval
   elapsed before the observer caught it. No Undo tap.
-  Diagnose visibility of the worker phase separately from
-  actual history entry. Make the diagnostic observe the
-  matching token directly and fail promptly if the interval
-  passed. Keep a finite delay and real gestures. Preserve
-  the original 400s check after Undo and require matching
-  job identity at the actual Undo entry, with pictures.
+  184224 fresh readiness matched and passed Undo during
+  the accepted Cut. Undo then cancelled that job, restored
+  the stroke and removed it correctly. The finished control
+  this time deferred the first job and reissued the same
+  frame. Keep its diagnostic premise failure separately.
+  No product changes on these results. If the original
+  failure recurs capture the actual job series, denials
+  and progress before and after the real Undo. Keep the
+  original 400s check, no combined credit from diagnostics.
   **Long waits on the Mac.** The single simulator encountered prolonged
   memory pressure and around 52 min in the two stalled tests. The active
   session resumed after 53 min on a requested 302 s check. Use the native
