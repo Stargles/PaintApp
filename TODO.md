@@ -841,6 +841,8 @@ build and the pre-scheduler base, pictures compared).
   verification. Tree-only rehearsal showed 80 changed files.
   Exact app, tests, scheme and specifications from 43b8769d and
   records from local main. Recheck on the final head.
+  050622 began Dec 28 05:06 UTC on 43b8769d, clean 2,416
+  grouped checks. Keep one worker on the single native lane.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -1629,6 +1631,19 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   incorrect level. Restored camera and house passed, eight classes 201/201
   and LiveZoom 2/2 on the ordinary UI. See ~/PaintWork/dec26-v6/house.txt.
   Actual gestures in the 16K editor and the remaining faults are pending.
+  Dec 28 next proof. On the large-canvas brush checkout trace
+  the real editor path for a synthetic sparse vector still. Find
+  every whole-board allocation or size check from opening through
+  drawing at fit, lift, zoom, pan and Undo. Include the preview,
+  file, gallery and streaming side paths actually reached.
+  Prepare a bounded opt-in test only if safe, first at 5000²,
+  then 8193², then 16,383². Require a real editor gesture and
+  actual screen evidence. Keep the public cap and production
+  policy intact. Use only private synthetic art. Stop before a
+  canvas-sized request at any stage, prove the guard on a small
+  case and name the limiting operation if there is no safe route.
+  No large run or product edit before review. Keep a real iPad
+  measurement separate from these simulator checks.
   **Repeated edits, Dec 27.** On the 48cab21a editor base, exercise
   several edits, reopen the cached picture and force eviction within a
   small test directory. Compare files actually left on disk with the

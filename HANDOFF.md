@@ -5,12 +5,14 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 19% at 05:00 UTC. AC attached, 80% battery. One build
+Meter 19% at 05:06 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
-Brush diagnostic finished. Temporary patches removed. Run the
-full six topics on tmp/dec26-combined 43b8769d. One native job.
+After the diagnostic both brush overlays were reversed. Native
+slot held since 05:06 UTC for 050622 on tmp/dec26-combined
+43b8769d. One fresh run of all 2,416. See the external NOTES.
+The brush worker stays source-only until release.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
 passed and two expected skips. UI 01 passed 23/23 and UI 02 passed
