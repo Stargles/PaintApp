@@ -900,6 +900,15 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    simulator removed. Verified clean 9856645b and no active fault
    marker, zero builds and zero booted simulators. Do the seven
    restored controls first, without replaying the old fault.
+   Prepare a separate bounded trace under ~/PaintWork/dec28-hide-order
+   for the old room and stale-read behavior on identical source.
+   Reuse the earlier strip and ring diagnostics with the same seven
+   checks. Capture ownership and requested strip size before each
+   decision, actual reserve, release, first differing decision and
+   resulting picture. Keep the same order, old 269 evidence and all
+   checks. No roster or product edits, no run during the clean
+   controls or the combined suite. Separate instrumentation from
+   unmodified evidence. Avoid new work if the existing logs suffice.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each
@@ -1928,6 +1937,13 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   retirement using actual files and the existing scheduler. Keep the
   first complete picture visible. Source-only preparation may run
   alongside combined checks. No product edits before the lift proof.
+  ~/PaintWork/dec28-brush-recovery/NOTES.md traces the retained
+  native image providers and last version removal. The held group
+  outlives its scratch and can also be held by a stream. An initial
+  pressure-after-lift test and a separate real file observer apply
+  and reverse exactly on 227d5dac. Both unbuilt. Use them only
+  after removing the independent gesture probe. Preserve the six
+  original failures and look for reads or file removal on touch.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
   tmp/dec26-scratch, find a bounded way to trigger and observe a
   genuine allocation refusal partway through a real editor stroke.
