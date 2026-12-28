@@ -375,6 +375,13 @@ kept the red and blue seed. Landed and live settled after
 56.4 and 54.4 s with finite delays. Both times the worker
 was on frame two, edited frame one queued in the live case.
 The test did not exercise an in-flight frame-one Cut.
+180820 finished-control pass with exact token. Pending
+premise missed the active job. Brush revision three was
+cancelled and Cut revision four accepted after a single
+14.056s finite delay. When sampled the app was idle and
+no longer rendering. Diagnostic timed out waiting for its
+first gesture condition, zero Undo events. Separate from
+the original failure after Undo. Keep original red.
 
 ## Upper blue vector stroke disappears during the five-layer tap test — Dec 26
 

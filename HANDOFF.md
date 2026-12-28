@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 82% at 18:11 UTC. AC attached, 58%. One build
+Meter 83% at 18:31 UTC. AC attached, 65%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -37,9 +37,11 @@ bar 2–3 still up at 30s, first clear at +37.63s. Host
 warning again. No precise finish or proof of cause.
 Undo 171541 matched live and landed at the first Undo.
 2/2 passed, pictures verified, delays finite, no stall.
-The active job was frame two in each case. Exact frame-one
-control now granted from stroke-undo-exact-prepared. Keep
-the matching key, cancellation and 400s deadline.
+The active job was frame two in each case. 180820 tried
+the exact frame-one Cut. Finished control passed. Live
+arm missed the 14.056s readiness window, frame baked and
+app idle, no Undo tapped. Only the premise failed. Next
+observe the actual phase independently, see TODO.
 Matched HSV candidate red on the same bar 2–3. App peak
 1,227.6 MiB at +2.89s after commit during the live pair.
 Pair finished +5.249, first bake +5.251, final land
@@ -52,12 +54,11 @@ Do not assign a cause yet. Both traces classified serial by
 hsv-control-prepared/execution-overlap.py with negative
 controls. See ~/PaintWork/dec26-combined/HSV-MATCHED-REPORT.md.
 Scoped Xcode clean on both comparison DDs recovered about
-1.8 GiB. Restored app hashes and results retained. Prepare
-tmp/dec28-hsv from identical app and tests for the live
-effect benchmark in TODO. Keep ee296af8 independent.
-Do not start a full repeat before the cause is checked.
-Do not reuse result counts from an incomplete run.
-Preserve all remaining evidence. See TODO re cleanup.
+1.8 GiB. Results retained. Identical app on a4f9fe54 in
+tmp/dec28-hsv. Test only ee903a84 adds a fixed 1/2/3/5
+warm-leaf control. Sole lane granted for that Debug
+benchmark. Keep ee296af8 unchanged. No repeat of the full
+run before causes are addressed, no combining partial counts.
 Current test-only revisions include 43b8769d Cut, 516b1658
 and f20783e1 recording and cfc96356 / ee296af8 slider.
 051941 stopped on Settings. Added three calls, corrected

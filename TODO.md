@@ -446,6 +446,15 @@ The passing counts below do not measure feature completion.
   scene with a finite delay scoped to that job, no scheduler
   or admission changes. Preserve the earlier 400s failure and
   every picture. Capture owned stacks if it stalls again.
+  First exact run 180820 matched the finished frame. In the
+  live case the frame was accepted and the 14 s interval
+  elapsed before the observer caught it. No Undo tap.
+  Diagnose visibility of the worker phase separately from
+  actual history entry. Make the diagnostic observe the
+  matching token directly and fail promptly if the interval
+  passed. Keep a finite delay and real gestures. Preserve
+  the original 400s check after Undo and require matching
+  job identity at the actual Undo entry, with pictures.
   **Long waits on the Mac.** The single simulator encountered prolonged
   memory pressure and around 52 min in the two stalled tests. The active
   session resumed after 53 min on a requested 302 s check. Use the native
