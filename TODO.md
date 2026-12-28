@@ -656,358 +656,46 @@ build and the pre-scheduler base, pictures compared).
   landed in `316ca072` (Session 67). **Next:** measure the full-run saving on the next ship, check focused
   reruns and decide where sharing another launch pays (TEST_OVERHAUL §2.4). Target under an hour for the
   simulator pass and minutes per fix.
-  Dec 26. Run shared checks once, serially. The initial five-topic
-  review reduced 3,218 occurrences to 2,143 IDs across source branches.
-  See ~/PaintWork/dec26-queue/coverage/README.md. On tmp/dec26-combined,
-  keep the sharp zoom and 16K cold route separate. Vector repair and its
-  counts are in 7d74a0b4. On 9856645b use dab hide a5 grid tap brushorigin.
-  Regenerate on the actual commit. Require every changed class, all IDs,
-  targeted faults, A/B controls and the release gates. Omitting tap now
-  fails on SandwichPresentationLogicTests. Preflight caught the move of
-  the 5000² tap into Playcheck. It now verifies the real driver and all
-  changed host and presentation controls. Rehearsals on 5776d9d3 and
-  89b20681 matched. 2,135 ordinary IDs, one Hide, six Playcheck, one
-  device and 14 deferred benchmarks. Allow 3–5 h on one simulator.
-  See ~/PaintWork/dec26-combined/REPORT.md. Regenerate on integration.
-  Dec 27. The previous 237-case group spent about 52 minutes stalled.
-  In the temporary combined verification runner, keep one build and one
-  simulator, separate logic from UI, run modest groups of whole UI classes
-  in one hold, check pressure and stop on failure before launching the
-  next group. Preserve all expected, executed and skipped IDs, results,
-  ordinary versus timing controls and the existing official release tools.
-  Static rehearsal on 5776d9d3 preserved every ID. The temporary runner
-  now separates 1,801 logic IDs and 334 UI IDs in 13 whole-class groups.
-  Four deliberate omissions and duplicates failed. Check pressure and
-  progress at each group. A single method may still stall within its group.
-  Planning on 1d88eb0d and integrated c6d01f09 preserved all 2,136
-  ordinary IDs including 1,802 logic, 334 UI. Six Playcheck, one Hide,
-  one device and 14 benches remain separate. Regenerate on integration.
-  No branch or device build qualifies through the combined checks alone.
-  Temporary combined runner now accepts STOP_AT_BOUNDARY in the
-  printed run directory. Stops only after full reconciliation and
-  attachments for the current group, exits 3 marked INCOMPLETE.
-  See ~/PaintWork/dec26-combined/REPORT.md. Offline c6d01f09 verified
-  2,143 selected IDs and exact remaining lists, six rejection cases.
+  **Current combined check.** One serial Debug hold on tmp/dec26-combined
+  for dab, hide, a5, grid, tap and brushorigin. All touch the same
+  drawing paths. Run each affected test once, retaining every direct
+  and indirect caller, the UI lints, all fault checks, both sides of
+  the comparisons and the original pictures. Regenerate the plan on
+  every code change. See ~/PaintWork/dec26-queue/coverage/README.md
+  and ~/PaintWork/dec26-combined/REPORT.md. Keep sharp zoom, 16K
+  (including tmp/dec28-lift), recording probes and film work separate.
+  Keep the old-code Hide discrepancy open. No official runner changes.
+  On f20783e1, run 100425 includes the 74 not reached on 051941 and
+  all callers of the recording helper. Reconcile all 2,419 actual IDs
+  and every skip in order, including 13 groups of whole UI classes,
+  then isolated Hide and Playcheck. Treat the device case and 14
+  benchmarks separately. Retain the original timing limits.
   No automatic cross-run reuse. Incomplete results can guide focused
   investigation only. Require the full hold and official release checks.
-  12f43a4a first failed planning on PaintUITestCase.swift. The
-  verified delta now requires the exact helper content and every
-  direct and indirect caller. All 7 InkContinuity cases are in UI-05
-  and all 6 Playcheck cases separately scheduled. Same 2,136 ordinary
-  IDs, 2,143 scheduled, 2,158 total. All 12 negatives rejected. Both
-  UI lints passed. See ~/PaintWork/dec26-combined/REPORT.md. Recheck
-  any new delta. No general exception or official runner change.
-  Dec 27. 9856645b adds the exact current-size brush correction and
-  RasterTilesLogicTests from 0f0a2e17 to 12f43a4a. App and raster
-  tests match the clean 4/4 run. The combined planner initially
-  refused the changes. Explicit brushorigin checks the exact delta
-  and callers, including all 19 raster tile checks. Static plan on
-  9856645b now has 171 classes, 2,431 IDs, 2,416 scheduled, including
-  2,075 ordinary logic, 334 ordinary UI, one Hide and six Playcheck.
-  Added 14 affected classes and two cases. Both UI lints passed.
-  All 81 negative cases rejected. Focused Hide checks on this
-  version are separate from the combined run. See 192. With the
-  candidate restored and compilation cleanup verified, use the
-  exact six-topic command in ~/PaintWork/dec26-combined/REPORT.md.
-  Keep sharp zoom, 16K, recorder probes and experimental film work
-  out. Reconcile at each group. Stop on any red and preserve proof,
-  keep the concurrent old-code Hide discrepancy open. No official
-  qualification or installation based on this run alone.
-  Dec 28, 01:36:51 UTC. Launched the six-topic combined Debug
-  run on exact clean 9856645b. See ~/PaintWork/dec26-combined,
-  run ending 20261228T013651, one build with 14 ordinary groups.
-  Before launch no builds or booted simulators, 93.71% CPU idle
-  and 79 GiB free. Do not use any other native job during this run.
-  First attempt 20261228T013651 stopped before UI 01. Logic
-  matched 2,075/2,075 with 2,073 passed and two expected skips.
-  The Mac reported pressure 2 despite 85.65% idle and 44% memory.
-  The monitor had stopped simulator media analysis twice. Pressure
-  returned to normal after simulator removal. On battery from at
-  least 01:50 UTC at 80%. Kevin notified. Preserve the incomplete
-  result and fix the temporary runner to recover at safe boundaries.
-  Keep one serial hold and all original thresholds, classes, ordering,
-  lints and evidence. On a warning between groups allow a bounded
-  recovery, shutting down only the idle owned simulator if necessary.
-  Verify normal conditions again before advancing. Stop on critical
-  pressure, persistent overload or any real failure. Check guards
-  before the restart. The interrupted result cannot count toward a
-  full pass. No product or release script changes.
-  Temporary runner now checks seven pressure classes and passed
-  16 offline cases including lost ownership, active work and stop
-  during recovery. One simulator and lock, bounded recovery only
-  after a complete group. Original thresholds unchanged. First
-  1.1 GiB derived build removed. A fresh complete run started at
-  01:55:54 UTC under 20261228T015554. 91.63% idle, pressure 1 and
-  80% on battery. No results borrowed from the first run.
-  Logic finished 02:11 UTC. Exact 2,075 IDs, 2,073 passed and
-  two expected skips. Normal pressure and 82.40% idle at UI 01
-  start. No pressure recovery was required to enter that group.
-  UI 01 passed 23/23. In UI 02 BrushMenuUITests photo tip import
-  failed at line 364. A 67.782-wide mark was 49.4832 tall and
-  should have exceeded 203.346. The isolated simulator had not
-  received tools/stage-photo-tip.sh. Check the actual picker
-  capture first. Preserve the red, diagnose with the exact method
-  on the same binary after staging the required test photo. No
-  user photos or devices, no change to the gate or assertion.
-  Audit the six-topic list once for other required setups before
-  another cold batch. Make the temporary runner refuse a missing,
-  wrong or unstaged fixture or a non-owned target, prove the guard
-  and check clean single-hold class coverage on the next full run.
-  015554 ended after UI 02 with 24 passed, one failed. The screen
-  showed the stock photo of flowers in both selections instead of
-  the required 40×200 vertical fixture. Same test and staging helper
-  as installed code. The other 23 earlier cases passed. No UI 03
-  launch. ~/PaintWork/dec26-combined/FIXTURES.md confirms this
-  is the only external fixture for the 2,416 scheduled cases. Both
-  image exports come later. The official suite excludes all three.
-  Isolated case on a fresh simulator with the correct 40×200 photo
-  passed 1/1 on the unchanged binaries. Both picker selections
-  showed the staged image and both drawings showed the vertical
-  black bar. The asset matched the source byte-for-byte. No product
-  edit. See photo-tip-isolate-20261228T024056. Earlier staging-only
-  attempt launched zero tests because the script's temporary path
-  differed. The runner must check the imported item itself.
-  AC restored at 02:42 UTC. The lift probe has the native lane
-  from 02:44 UTC. After its cleanup recheck the complete combined
-  sweep in one hold on 9856645b with the fixture in place.
-  Temporary photo staging verifies the private simulator ID,
-  launch order, latest PNG dimensions, colour, time and exact
-  bytes before UI 02. The runner clears both runtime overrides.
-  Offline guards passed 25 shell, 15 fixture and 23 pressure cases.
-  Dec 28 03:05:27 UTC. After cooldown, fresh run 030527 started on
-  9856645b. One slot, six topics, 2,416 IDs. No prior test credit.
-  Brush recovery stays on tmp/dec28-lift, no build until release.
-  Debug build passed with both UI lints and no duplicate project
-  IDs. 2,075 expected logic cases accounted for, 2,073 passed,
-  two expected skips. UI 01 started 03:21:38 on the same slot.
-  UI 01 passed 23/23. UI 02 passed 25/25, including the formerly
-  red photo import. Both real picker labels and the correct black
-  tip were confirmed. Two matching tall strokes and both custom
-  tips shown. 2,123 of 2,416 accounted for, two expected skips.
-  UI 03 from 03:48:19 UTC. No change to the app or the tests.
-  UI 03 red in CuttingModesUITests /
-  testCutAndToCrossBothPreviewLiveWithDifferentCommitTiming.
-  Preserve the exact failure and compare it with the Dec 21
-  incident. Inspect the actual drawn state and the assertion,
-  rerun the single method on an unchanged warm build in isolation
-  per TESTING.md. Do not infer pressure or a product cause from
-  the old failure or loosen the check. No UI 04 until triaged.
-  Plan remaining diagnostics to avoid repeating the same long
-  setup without evidence. A partial run is not a complete pass.
-  030527 UI 03 final 28/29. Cut observed one replacement where
-  the test requires more than one. To Cross never ran in that
-  method. The video shows 821 connected dark pixels before the
-  crossing, 803 across four runs before lift and after. One line
-  offers just one independent crossing. Superseded previews can
-  be dropped. Three-line To Cross in the same class passed. No
-  app defect established. Setup 040109 stopped at boot load before
-  any test. Keep the warm isolated check on the same binary.
-  On tmp/dec26-combined strengthen the fixture, test only. Supply
-  multiple separated crossings, retain the >1 requirement, real
-  live changes and distinct commit timing. Verify center and end
-  pixels while applicable, committed result and one Undo for each
-  mode. Use existing view/recording evidence. Keep the original
-  failure, check false positives and run the whole class. Verify
-  source delta solely in the reviewed tests before regenerating
-  the six-topic plan. No product edit or lower threshold.
-  Isolated run 040357 failed at the identical >1 assertion, one
-  actual method on unchanged binaries, normal pressure and 64%
-  CPU idle. Keep the original bundle and compare both videos.
-  Isolated footage confirms the gap first appeared with the
-  cursor down. 43b8769d changes only VectorEraserUITests.swift.
-  Three separated lines, >1 and both role checks preserved,
-  center and ends, 3→6→3→0→3 and two individual Undos.
-  Static plan matches every prior ID. All 11 tests in the file
-  covered, including the four in CuttingModes. 92 planner
-  negatives rejected and 63 pressure and photo checks passed.
-  The gesture counter records preview replacements. It cannot
-  prove mutation timing in the document during a held drag.
-  Run the four CuttingModes methods, inspect actual screenshots,
-  then test the new assertions with intentional gesture faults.
-  Keep earlier red evidence and verify the recompiled file and
-  changed executable with the existing 030527 derived data.
-  See ~/PaintWork/dec26-combined/CUT-PREVIEW-VERIFY.md.
-  Four CuttingModes methods passed on 43b8769d, 042216. Verified
-  new test binary. Cut updated six times, To Cross three. Both
-  replaced the preview. No base render or regression recorded.
-  Five landscape screenshots showed three marks, three cuts and
-  six surviving ends, restored marks, a blank page, then all three
-  marks restored. Deliberate gesture faults and restore still
-  required. Keep the changed test isolated from product code.
-  Ten named cold tests run one deliberate gesture error each in
-  a temporary test-only build. Require the intended assertions,
-  exact selector list and a byte-verified restoration before
-  launching any mutant. Negative summary and restoration probes
-  passed. Lane from Dec 28 04:38 UTC for faults then full class.
-  043833 caught all ten errors at the intended checks. Reviewed
-  all final frames. One stationary touch gave one replacement.
-  Off-center, missed and hidden ink, both omitted Undos, wrong
-  mode, wrong tool, width and eraser-size checks all failed as
-  intended. Restored the test source from its pinned bytes before
-  launching the compiled error cases. 045154 restored clean
-  build verified the absence of all ten temporary names. 4/4
-  passed. Cut updated nine times and To Cross three, no base
-  renders or regressions in either trace. Five inspected pictures
-  confirmed both modes and Undo. No product change. Remove old
-  build products and rerun all six topics, clean 43b8769d, no
-  partial reuse, after the one brush diagnostic.
-  030527 build removed after exact clean binary and evidence
-  verification. Tree-only rehearsal showed 80 changed files.
-  Exact app, tests, scheme and specifications from 43b8769d and
-  records from local main. Recheck on the final head.
-  050622 began Dec 28 05:06 UTC on 43b8769d, clean 2,416
-  grouped checks. Keep one worker on the single native lane.
-  050622 clean compile succeeded. No test launched. At first
-  boot the host had 4.98% idle, below the 5% guard. Pressure
-  normal. Add a bounded private-simulator warmup under the same
-  lock in the temporary runner, as in the verified class script.
-  No change to thresholds. Require consecutive healthy samples.
-  Stop on persistent or critical pressure, failed checks, stale
-  identity or lost ownership. Preserve this evidence and start
-  all 2,416 fresh. No previous results credited. Reuse only
-  exact verified compilation if safe. No official tool changes.
-  Temporary runner now waits at most 5×15s on initial boot.
-  Requires two consecutive healthy samples and stops if the slot
-  or exact simulator identity changes. Offline 47 guard checks,
-  40 photo checks green. No supported reuse of the initial build.
-  Remove the superseded 050622 DerivedData after evidence checks.
-  Treat short CPU dips after a complete group with the same bounded
-  no-work wait. Keep all existing thresholds and stop on critical
-  pressure, invalid samples, wrong ownership, persistent overload,
-  STOP or red. No automatic retry or release tool changes.
-  59 pressure guard checks and 40 Photos checks passed offline.
-  Warm startup and transient CPU recovery use at most five 15s
-  passive waits. No CPU-driven reboot. The existing warning-only
-  path can shut down an owned idle simulator once. Stop if CPU
-  remains low, work is active, or the correct simulator or lock
-  is lost. Do not apply the wait to a timing bench. Removed the
-  verified empty-run build. Started fresh from 43b8769d at
-  05:19:41 UTC, run 051941, one serial hold, 2,416 planned.
-  Build passed. Initial boot briefly fell to 2.44% CPU idle.
-  Two later samples, 60.29 and 55.68% idle, brought it through
-  without changing the threshold. Logic 2,073 plus two expected
-  skips. A warning persisted between groups. At the idle boundary
-  shut down the exact private sim once under the same slot.
-  Normal pressure and 80.72 then 78.21% idle. UI 01 from 05:37 UTC.
-  051941 UI 01 passed 23/23, UI 02 passed 25/25 and UI 03
-  passed 29/29. Both photo selections used the correct fixture.
-  Cut showed seven updates and To Cross three with a 31-point
-  eraser, both drew replacements. Verified the three cuts, all
-  six ends, blank page and both Undos. 2,150 passes plus two
-  expected skips and zero failures through those groups. UI 04
-  underway at 06:17 UTC. Full hold and release gates still open.
-  UI 04 passed 28/28. UI 05 passed 21, skipped one optional
-  owner-scene check. Blue grid continuous, brush ends intact.
-  UI 06 passed 30/30 including the five-layer stroke, pan,
-  retained ink, erase and frame step. Total 2,229 passed, three
-  expected skips. UI 07 running 07:20 UTC, 184 still scheduled.
-  UI 07 passed 28/28, UI 08 30/30 and UI 09 30/30.
-  UI 10 stopped after 21/22. SceneRecordingUITests could not
-  find Record my actions in the layer, blend and selection case.
-  2,338 passed, three expected skips, one failure, 74 unrun.
-  Keep all evidence. Inspect the real menu, launch condition
-  and driver. Isolate the exact method on unchanged binaries.
-  Reconcile the remaining IDs before any further long run. No
-  unreviewed bulk rerun. Retain full official release checks and
-  a complete final pass. No new owner recording requested.
-  051941 footage showed Settings opening normally. The driver
-  read its ScrollView at y=-411.2 during the 0.2s top-edge
-  transition and sent a drag from y=-54.2 to -348.2. Gallery
-  opened instead. A later successful method saw the same menu
-  move from -130.7 to +60. Correct the test helper only. Replace
-  the three separate Settings scroll helpers in SceneRecording,
-  FlightRecorder and InteractionHitch with one settled-frame
-  guard. Use actual window, toolbar and menu bounds, consecutive
-  stable frames and valid visible control before acting. Test
-  bad, partial, moving and valid frames, clipped control and a
-  deliberate fault with no offscreen gesture. No fixed sleep,
-  coordinate guess, weaker deadline or app change. Recheck all
-  direct and indirect users, TopBarMenus and every changed class.
-  Map all 74 remaining IDs, retain original negative evidence
-  and review the exact six-topic plan before restarting.
-  Isolated 083451 passed 1/1 on the unchanged binaries. Same
-  app, bundle and xctestrun hashes before and after. No clones.
-  Preserve the earlier off-screen gesture as the failure.
-  Even the isolated pass first dragged from y22 to -272 using
-  y=-335 before settling at +60. Guard both actual traces,
-  movement and the final valid bounds. FlightRecorder's three
-  cases are additional. Retain all 2,416 and extend to 2,419.
-  Reconcile all four caller classes together and preserve the
-  unchanged 74-ID remainder. Use only a private simulator.
-  516b1658 affects only four test files. Reconcile the class
-  runs and the actual combined plan after the helper change.
-  084444 updated all four test files and the test binary.
-  Same app source. 21 controls together, 2 SceneRecording, 3
-  FlightRecorder, 5 InteractionHitch and 11 TopBarMenus.
-  A dry integration with 6400e81d retained all 83 non-record
-  changes including the four corrected tests, no conflicts.
-  Candidate app matches 9856645b. No branches moved.
-  084444 on 516b1658 passed 20/21. All FlightRecorder,
-  InteractionHitch and TopBarMenus checks passed. The formerly
-  failing stack test passed with settled Settings bounds and
-  valid gestures. The other SceneRecording case failed the new
-  guard for recorder.share. Identify actual geometry, visibility
-  and hit target. Check for scroll overshoot or a stale control.
-  Preserve the negative position guard and protect the complete
-  manual recording journey, including the earlier stroke.
-  Pressure warning cleared on private simulator cleanup.
-  Recording stopped and both strokes remained. The run with
-  FlightRecorder had 12 list entries. The first swipe passed
-  the newest recording, then continued toward older ones. The
-  seven-item list had all fit. No exact AX rectangle survives
-  for the failed run. Retain the full list. Isolate the exact
-  method under 516b1658. Use the actual settled target to
-  choose direction and bounded movement. Recheck before each
-  drag, wait for hittability when already visible, never select
-  another row. Match the newly saved file and its two strokes.
-  Cover overshoot and movement in the geometry controls.
-  Repeat all four classes in the order with all 12 recordings.
-  Single-method triage and the reviewed correction have the
-  lane after the large-canvas comparison. No concurrent jobs.
-  091226 isolated second method passed 1/1 on unchanged 516b1658.
-  One visible row showed the correct Share and two strokes.
-  Complete the original 21 with the long list before restarting.
-  091745 began on f20783e1. The four test files are the only
-  changes since 43b8769d. 71 inventory files match and the
-  regenerated plan keeps all 2,419. All 92 earlier static faults
-  and 67 recorder or Share cases rejected (sets can overlap).
-  Trial integration with a37e8e1b is clean. 83 files other than
-  records, preserving the exact app from 9856645b. No merge yet.
-  091745 stopped before tests. Correct two-file compilation.
-  Pressure normal, CPU idle 9.51, 0.50, 48.34, 3.77, 26.35
-  percent. Simulator media analysis at 536% at 09:19:55 UTC
-  despite analysis-off. Preserve the checks. On a fresh private
-  device allow a bounded calm period before beginning, without
-  lengthening UI deadlines or relaxing any thresholds. Recheck
-  actual daemon state after boot and after the warning when
-  possible. Reuse the exact verified binary after cooling.
-  Startup runner prepared with three 15-second calm intervals,
-  then original five samples. Verify zero tests on 091745 and
-  match all binary hashes before and after. No service edits.
-  092948 started Dec 28 on the verified f20783e1 binary, with
-  no overlapping simulator or build and 73 GiB free.
-  092948 21/21, same binary hashes, no clone or skips.
-  Share moved from y481 to 348 in one controlled drag. The
-  newest filename and exact two stroke records matched.
-  Viewed 8FCAD6A2, 12 recordings with correct first Share
-  and both marks, B27B9248 Value1 above selected Layer1 and
-  DD57AA1C two lines inside Move with three timeline rows.
-  Pressure returned to normal on exit after 17 minutes of
-  warning. Keep the brief settling interval before the original
-  health guard at boot. Regenerate all 2,419 for the six topics
-  on f20783e1, verify the original 74, no partial credit.
-  Recheck pressure after the narrow and old stroke probes.
-  f20783e1 preflight green. App, project and tools match
-  9856645b. Five changed UI test files. 2,075 logic and
-  337 UI in 13 groups, one Hide and six Playcheck. Three
-  expected skips, all 74 unrun included. Device test and 14
-  benchmarks separate. UI lints clean. 1,868 unique project
-  IDs. 67 pressure fixtures, 25 staging and 15 asset checks
-  passed. Same existing boundary guard. 1.2 GiB of obsolete
-  build products removed after preserving the proofs.
-  Fresh combined run 100425 on f20783e1 started Dec 28 UTC.
-  One slot, all 2,419 from scratch. Guard clear, pressure 1,
-  74 GiB free. Stop on failure and retain reconciled groups.
+  Follow TESTING.md. On failure stop, save the exact evidence and drive
+  the same method alone on verified unchanged binaries. Set
+  STOP_AT_BOUNDARY in the run directory to pause after reconciliation.
+  Never overlap builds or tests. Keep the same private slot, reject
+  missing locks, malformed samples, wrong devices and unexpected work.
+  Allow three 15s settling samples on fresh boot, then require two
+  consecutive healthy samples within five. No credit from settling.
+  Keep the 5% CPU and all memory and disk guards. A brief idle-boundary
+  warning can recover within the existing limit. Only the idle owned
+  simulator may restart for a memory warning. No CPU-driven reboot,
+  delay inside a timing measurement, automatic retry or advance on
+  sustained overload or critical pressure.
+  Preserve the earlier red controls. Verify the actual newest 40×200
+  black test asset staged by tools/stage-photo-tip.sh on the private
+  simulator only, including its content. Never use Kevin’s library.
+  See ~/PaintWork/dec26-combined/FIXTURES.md. Keep the three crossings,
+  separate Cut and To Cross roles, continuous visible gap, endpoints,
+  Undo and live replacement count above one. See
+  ~/PaintWork/dec26-combined/CUT-PREVIEW-VERIFY.md. Keep the four
+  recorder callers, negative moving-frame checks and long list.
+  Scroll only within stable bounds and toward the exact saved row.
+  Verify the first filename, two strokes and the real stack. Keep
+  the six quick strokes and 19 raster tile checks. Earlier evidence
+  is in git 1a062401 and ~/PaintWork/dec26-combined/NOTES.md.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
