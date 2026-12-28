@@ -961,6 +961,14 @@ build and the pre-scheduler base, pictures compared).
   and 67 recorder or Share cases rejected (sets can overlap).
   Trial integration with a37e8e1b is clean. 83 files other than
   records, preserving the exact app from 9856645b. No merge yet.
+  091745 stopped before tests. Correct two-file compilation.
+  Pressure normal, CPU idle 9.51, 0.50, 48.34, 3.77, 26.35
+  percent. Simulator media analysis at 536% at 09:19:55 UTC
+  despite analysis-off. Preserve the checks. On a fresh private
+  device allow a bounded calm period before beginning, without
+  lengthening UI deadlines or relaxing any thresholds. Recheck
+  actual daemon state after boot and after the warning when
+  possible. Reuse the exact verified binary after cooling.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -1779,6 +1787,13 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   external audit for the guarded run. If no native request hits
   the guard, that is not proof that a large board is safe.
   Capture the alternative path and keep larger runs blocked.
+  Next gap after 091745. First the two 1024² startup cases
+  on 32e1102a. Then one 227d5dac old-presenter control if
+  the observer and intentional interception both work. Allow
+  a single serial slot for about 10–14 minutes. Stop on any
+  unexpected failure. Preserve logs and remove the disposable
+  old build and simulator. No pressure on the old presenter.
+  No larger test, new product policy or effect on release.
   **Repeated edits, Dec 27.** On the 48cab21a editor base, exercise
   several edits, reopen the cached picture and force eviction within a
   small test directory. Compare files actually left on disk with the
@@ -2467,6 +2482,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   real first and settled pixels. Keep every threshold and retain
   both images. If new, look for a bounded sharp transition. Show
   Kevin the A/B before accepting any loss of quality.
+  Old presenter ready at ~/PaintWork/dec28-brushjoin/
+  legacy-held-baseline.patch on 227d5dac (53f3a96b digest).
+  Use focused-plan.py --legacy, one method, 64 MiB. Verify
+  no I/O, actual presenter stage and release, same pose, both
+  edge probes and the other real gestures, then reverse.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing

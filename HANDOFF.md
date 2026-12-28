@@ -19,15 +19,15 @@ only. 516b1658 passed 20/21. The original method is green.
 The new visibility check missed recorder.share in the second
 case. See TODO. FlightRecorder adds three IDs, now 2,419.
 The 12-item list scrolled past the newest Share button.
-091226 isolated one recording passed. Recorder has the lane
-to verify the bounded scroll on all four classes now.
-Run 091745 on f20783e1. All 92 earlier static faults and
-67 recorder checks caught. See TODO before a combined run.
-The brush A/B is complete. Two first-zoom samples failed
-identically under both ordinary and forced pressure. Exact
-pan and Undo looked correct. First zoom is visibly blockier
-than settled detail. Prepare 227d5dac for an old presenter
-comparison off the native lane. See TODO 32.
+091226 isolated one recording passed. Run 091745 on f20783e1
+compiled both changed files then stopped before tests due
+to CPU load at boot. All 92 earlier static faults and
+67 recorder checks caught. Restore the 21 on the same binary
+after a short 16K slot, preserving CPU and memory checks.
+Both brush arms failed only the same two first zoom samples.
+First zoom is visibly blockier than settled detail. Next gap
+is reserved for the small startup probe then the 227d5dac
+comparison. See TODO 32 for limits. No native grant yet.
 See ~/PaintWork/dec26-combined/NOTES.md. No full retry yet.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
