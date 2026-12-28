@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 80% at 17:21 UTC. AC attached, 38%. One build
+Meter 80% at 17:30 UTC. AC attached, 42%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -35,14 +35,14 @@ left, logs retained and current hashes intact. Isolated
 Playcheck 170030 failed too. 1,192.4 MiB just after HSV,
 bar 2–3 still up at 30s, first clear at +37.63s. Host
 warning again. No precise finish or proof of cause.
-36 W charging confirmed. Matched Undo diagnostic 171541
-built, original files restored. Sole lane for both timings.
-Prepared separate diagnostic HSV pair from ee296af8 vs
-bc27a535. Product delta is four files. No direct switch of
-the selected vector layer in the HSV test. Do not assume
-incoming-host work. See TODO re symmetric test build.
-Confirm the phase when Undo runs. Separate artificial time
-in the trace while keeping the original 400s wall limit.
+Undo 171541 matched live and landed at the first Undo.
+2/2 passed, pictures verified, delays finite, no stall.
+Both workers were on frame two at the tap. Check frame
+one accepted by the worker at Undo. Original red open.
+Sole lane granted for a diagnostic HSV pair from ee296af8
+vs bc27a535. Product delta is four files. No direct switch
+of the selected vector layer. See TODO and HSV-CONTROL-REVIEW.md
+in ~/PaintWork/dec26-combined for symmetric test build.
 Do not start a full repeat before the cause is checked.
 Do not reuse result counts from an incomplete run.
 Preserve all remaining evidence. See TODO re cleanup.

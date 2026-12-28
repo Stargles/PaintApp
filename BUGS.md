@@ -369,6 +369,12 @@ passed on identical binaries with pressure warning too.
 Before Undo that run had already shown the 2500² bake. In
 the failed case the live picture was still held. Establish
 the same phase before drawing a conclusion. Keep 400s.
+Diagnostic 171541 matched actual Undo entry in both cases.
+First Undo restored the black line, second removed it and
+kept the red and blue seed. Landed and live settled after
+56.4 and 54.4 s with finite delays. Both times the worker
+was on frame two, edited frame one queued in the live case.
+The test did not exercise an in-flight frame-one Cut.
 
 ## Upper blue vector stroke disappears during the five-layer tap test — Dec 26
 

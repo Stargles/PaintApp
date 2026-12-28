@@ -406,6 +406,14 @@ The passing counts below do not measure feature completion.
   release of the delay and final completion within 400s.
   Count work and completion for the exact document/frame,
   refusal and cancellation. Keep this outside the timed gate.
+  Both matched entries passed but the worker was on frame
+  two. Test the case where the worker has already accepted
+  the actual Cut on frame one before Undo. Require exact
+  revision, token and order at Undo entry. Check supersession
+  and progress through the new frame. Prefer the same real
+  scene with a finite delay scoped to that job, no scheduler
+  or admission changes. Preserve the earlier 400s failure and
+  every picture. Capture owned stacks if it stalls again.
   **Long waits on the Mac.** The single simulator encountered prolonged
   memory pressure and around 52 min in the two stalled tests. The active
   session resumed after 53 min on a requested 302 s check. Use the native
