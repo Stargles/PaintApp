@@ -5,6 +5,17 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
+## A refused brush cell blanks the stroke until refresh — Dec 28
+
+Experimental 227d5dac, 2048² vector drawing via simulated touch.
+A single 30,720-byte refusal during movement at x734 hid previously
+visible ink and the rest of the stroke through lift. Both ends and
+all seven sampled points white. Refresh showed all seven, the next
+edit and two Undos worked. Unforced control passed every stage.
+See ~/PaintWork/dec27-liftcontrol/NOTES.md and TODO 32. Preserve
+both complete gestures and the measured memory refusal. No claim
+of lost saved artwork or exposure on the installed build.
+
 ## Temporary combined simulator lacked the vertical photo tip — Dec 28
 
 The 9856645b combined run 20261228T015554 used a new simulator and

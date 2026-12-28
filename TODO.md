@@ -2094,6 +2094,20 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Keep every check, the original gesture and timing. Establish the
   actual refusal, first and settled marks, later edit and both
   Undos before interpreting the white point.
+  The second run on 227d5dac captured a 30,720-byte refusal at
+  x734 in the moving sample. Grey ink (122) disappeared. After
+  56 more moves, both ends and all seven marks on lift were white.
+  Refresh restored all seven. The next edit and both Undos
+  passed, with counts 1→2→1→0. Stored endpoints x265 to x1782.
+  The full control passed. See ~/PaintWork/dec27-liftcontrol.
+  This is a temporary disappearance in the experimental editor.
+  On tmp/dec28-lift, reproduce the checked gesture on the same
+  app sources. Find the root of the missing prefix and suffix
+  and preserve ordered, correct live and lifted ink on refusal.
+  Protect exact opacity, seams, refresh, edit and Undo as well
+  as cancellation and budget. No retry loop on touch or broad
+  allocation. Keep the independent held-source issue visible.
+  No change to the public max or the release candidate.
   **Current-size brush check, Dec 27.** On tmp/dec26-liveboard
   0ac02cc7 isolates the first edit on a 64² surface after a spill,
   at zero and offset positions. Proposed 38afbdd7 removes the second
