@@ -704,6 +704,8 @@ build and the pre-scheduler base, pictures compared).
   actual activity, invalid state or persistent overload. Never
   replay a partially completed import or active test. Keep
   full serial coverage and official release scripts intact.
+  Pre-import boot scope and refusal cases passed. 105011
+  now holds the sole slot on clean f20783e1.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -1587,6 +1589,13 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Use the original branch again afterwards. Stop on a
   different first failure or a build issue. No broader pass
   until the focused evidence is reviewed.
+  Blank now passed. Seeded and reopen reached native work
+  after the first window but could not attribute its source.
+  Trace the actual owner through the pair and bake. Preserve
+  the strict check. Tie observation to the actual document
+  and source, never assume identity just from event order.
+  Reconfirm original two failures and complete both pictures,
+  first edit, undo and the entire reopen check after correction.
   Use tmp/dec28-startup from origin/main advanced to 4681c937.
   Same code and tests as 227d5dac without the experimental brush.
   Cold entry code matched the measured path. The captured

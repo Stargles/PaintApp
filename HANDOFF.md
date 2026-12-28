@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 53% at 10:41 UTC. AC attached, 80% battery. One build
+Meter 53% at 10:50 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -27,7 +27,9 @@ Staging booted the shut down simulator. No import or UI 02
 started. The new initial-boot guard covers this step, with
 68 pressure, 46 staging and 15 asset cases passing, including
 the actual 2.3% case. One import only. Removed 1.1 GiB build.
-Fresh combined needed when the small check releases the slot.
+Fresh run 105011 on f20783e1 now has the sole native lane.
+Read ~/PaintWork/dec26-combined/NOTES.md and .status logs.
+Stop on red and check exact hashes. No other native launch.
 16K 095656 old presenter control 1/1 on the 5000² single
 frame with a 2048×1580 viewport. First zoom 15/10
 versus new 134/119, same transform. Preserve available detail
@@ -43,9 +45,12 @@ On actual red-20261228T103510, both 9a30184e tests failed only
 on the intended order. Blank bake/pair 2/3 before window 4.
 Drawn bake/native/pair 2/3/4 before window 5. Correct first
 ink, landed stroke and Undo, eight pictures inspected.
-b449f3f3 then f67c3750, real layout drives the current camera
-and session. 15 focused next. No broad or large test until
-these pass. See ~/PaintWork/dec28-startup/NOTES.md.
+f67c3750 green-20261228T104239 actually passed 13/15. All 12
+logic and blank open green. Drawn and reopen report unregistered
+native source at 5 after first window 2, bake 3, pair 4. First
+stroke and Undo green, resolution change not reached. Check
+actual source before changing the test. No broad or large test.
+See ~/PaintWork/dec28-startup/NOTES.md.
 See ~/PaintWork/dec28-brushjoin/NOTES.md.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
