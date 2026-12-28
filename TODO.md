@@ -1873,12 +1873,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   and complete the covering set. Then run the small allocation
   checks and the supported-size gallery comparison in order.
   No scope to change the public size limit yet.
-  Before planning an integration, compare the extra files on
-  bbe47785 with startup and held-brush branches using read-only
-  git tree checks. Note new collisions and shared automatically
-  merged files to recheck after the live memory work. Keep all
-  experiment branches independent. No product integration.
-  Plan eventual integration against ee296af8 separately.
+  Dry tree comparison, bbe47785 and ee296af8 vs c1728b66
+  and 32e1102a. No new conflicted path. Both auto-merge
+  LivePairRepair despite changing it. Check actual source
+  retention and shared room there before integrating. The
+  brush branch additionally conflicts in MemoryBudget.
+  Preserve the new grant ownership and tile accounting as
+  well as old red proofs. No experiment in the candidate.
+  Earlier startup check against ee296af8 follows.
   A read-only tree comparison found conflicts in FrameBaker,
   RasterLayerTexture and both corresponding test files.
   Compare the actual intent of fixes and the automatically

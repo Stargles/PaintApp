@@ -120,6 +120,10 @@ offline controls passed, actual tile count unknown. Next
 verify the saved 5000² project on both sizes after the
 small controls. See ~/PaintWork/dec28-startup/reopen-5000-proof.md.
 No project transfer yet. Check the preallocation audit first.
+Dry check vs bbe47785 unchanged. Four conflicting paths on
+c1728b66, five on 32e1102a including MemoryBudget. Both
+automatically combine LivePairRepair, inspect before use.
+No changes to any branch. See TODO 32.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
 passed and two expected skips. UI 01 passed 23/23 and UI 02 passed
