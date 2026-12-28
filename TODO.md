@@ -53,6 +53,12 @@ on this exact disposable path reduced 1.1 GiB to 181 MiB.
 DerivedData-combined-run-f20783e1ef33d2597c1401c673bd9a3af674838f-20261228T105011.
 Retained index, module caches, logs and all prior results.
 Current 115543 app, test and execution hashes verified unchanged.
+  Scoped Xcode clean on spent paired HSV, brush diagnostics,
+  graphics transfer and fault builds reclaimed about 4.6 GiB
+  more. See ~/PaintWork/dec28-hsv/SCRATCH-INVENTORY.md and
+  both NOTES. Check superseded debug intermediates at handoff.
+  Keep active binaries, unfinished comparison evidence, logs and
+  projects. No change to existing system or Xcode settings.
 The Dec 9 base and Dec 7 comparison worktrees account for the two
 large older build folders. Retain them. The Dec 9 checkout contains
 an uncommitted benchmark. No old comparison or user files removed.
@@ -465,6 +471,9 @@ The passing counts below do not measure feature completion.
   against independently drawn references. Prove changed
   pixels cannot share stale keys. Stop if old artwork is
   unavailable to the store. Relate the result to 192 and 32.
+  Tile probe built 204048 on bbe47785 but no test reached.
+  Elevated pressure on five warm samples. Reuse the verified
+  binaries on a fresh simulator only after a healthy guard.
   Measurement only. No product or grade validity changes,
   no bounding effects without the required device evidence.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
