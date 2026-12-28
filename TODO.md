@@ -737,6 +737,12 @@ build and the pre-scheduler base, pictures compared).
   what the official suite selects and skips for these and
   other opt-ins before scheduling the full gate. Do not
   weaken requirements or change the release gate.
+  Focused slider proof on ee296af8 uses the precise fade
+  journey, real staged strict-text, and mutations. Run all
+  other callers and Playcheck once in the full combined set.
+  Distinguish selected runtime skips from passed methods in
+  all release reporting. Resolve any unstaged coverage before
+  an installation claim.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -1627,6 +1633,10 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   and source, never assume identity just from event order.
   Reconfirm original two failures and complete both pictures,
   first edit, undo and the entire reopen check after correction.
+  Confirmed. Next on the cold branch, mutate the new guards
+  and complete the covering set. Then run the small allocation
+  checks and the supported-size gallery comparison in order.
+  No scope to change the public size limit yet.
   Use tmp/dec28-startup from origin/main advanced to 4681c937.
   Same code and tests as 227d5dac without the experimental brush.
   Cold entry code matched the measured path. The captured

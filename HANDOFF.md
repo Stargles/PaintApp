@@ -5,41 +5,27 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 55% at 11:15 UTC. AC attached, 80% battery. One build
+Meter 58% at 11:41 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
-f20783e1 on tmp/dec26-combined. 092948 passed all 21 tests
-across the four recording classes on the exact 091745 build.
-Settings was moving and the long list scrolled past Share.
-Verified exact newest filename, 12 rows, two strokes and stack.
-Static review caught 92 previous faults and 67 recorder checks.
-Previous 051941 on 43b8769d stopped in UI 10. 2,338 passed,
-three expected skips, one failure and 74 unrun. Include all plus
-FlightRecorder's three tests in a fresh 2,419, same app as
-9856645b. Do not combine partial runs. Fresh plan green.
-Run 100425 on f20783e1 stopped. Reconcile against the
-run directory in ~/PaintWork/dec26-combined.
-Logic complete 2,073 passed, two expected skips. UI 01 passed
-23/23. Stopped before UI 02 when the photo staging step saw
-2.3% CPU idle after the outer boundary passed at 86.61%.
-Staging booted the shut down simulator. No import or UI 02
-started. The new initial-boot guard covers this step, with
-68 pressure, 46 staging and 15 asset cases passing, including
-the actual 2.3% case. One import only. Removed 1.1 GiB build.
-Run 105011, same f20783e1 source, logic passed 2,073 plus
-two expected skips. UI 01 was 22/23. Near-tie opacity setup
-ended at 52% in 203s. Actual driver repeated the same probe
-17 times. Same-binary isolate passed. Fix the test probe
-selection in cfc96356. No app delta. Dry integration with
-77b72307 clean, 84 non-record paths. Four more whole classes,
-36 additional methods including six staged-only recovery cases.
-Check the strict-text caller separately. 2,455 scheduled after
-reconciliation. Retain the original 2,419 and all timing tests.
-Staged strict-text uses only the four-file 64² test project
-from 75365af5 and the known missing text field on a private
-test simulator. No fixtures in the main suite.
-See TODO and ~/PaintWork/dec26-combined/NOTES.md.
+tmp/dec26-combined ee296af8. No app change from 9856645b.
+Current test-only revisions include 43b8769d Cut, 516b1658
+and f20783e1 recording and cfc96356 / ee296af8 slider.
+051941 stopped on Settings. Added three calls, corrected
+unsettled bounds and overshoot. 21/21 on the long list,
+verified newest filename, 12 entries, two strokes and stack.
+100425 stopped when rebooting for photos, before import.
+Fresh boot guard now covers it. 105011 logic 2,073 plus two
+expected skips, UI 01 22/23. Precise near-tie slider stopped
+at visible 52%, same travel repeated 17 times. Isolated pass.
+Verify the actual case, deterministic driver checks and staged
+strict-text caller using only the synthetic 75365af5 project.
+Then full 2,455 including all 2,419 plus four classes, 36 IDs,
+six staged-only. Full release selector 724 selected of 727 UI.
+Runtime skips count in the result, report them separately.
+Do not combine partial runs. Dry integration of ee296af8 with
+a3e1ac3d clean. See ~/PaintWork/dec26-combined/NOTES.md.
 16K 095656 old presenter control 1/1 on the 5000² single
 frame with a 2048×1580 viewport. First zoom 15/10
 versus new 134/119, same transform. Preserve available detail
@@ -47,25 +33,15 @@ while respecting the Dec 6 soft-then-sharp rule for missing
 tiles. See TODO 32. The jagged first stroke is a visible change
 in experimental brush only. Keep both thresholds. Cold startup
 1024² did allocate all three before layout. Narrow refusal
-095256 passed including a real later picture. Source only now
-on tmp/dec28-startup (4681c937 + test revision 9a30184e).
-The offline checker on real traces found blank pair/bake at
-3/10, window 21. Drawn pair/native/bake at 3/8/15, window 27.
-On actual red-20261228T103510, both 9a30184e tests failed only
-on the intended order. Blank bake/pair 2/3 before window 4.
-Drawn bake/native/pair 2/3/4 before window 5. Correct first
-ink, landed stroke and Undo, eight pictures inspected.
-f67c3750 green-20261228T104239 actually passed 13/15. All 12
-logic and blank open green. Drawn and reopen report unregistered
-native source at 5 after first window 2, bake 3, pair 4. First
-stroke and Undo green, resolution change not reached. Check
-actual source before changing the test. No broad or large test.
-c1728b66 corrects test attribution at host binding and request
-mint, plus six source controls. Match the red overlay and
-green in the 11:27 UTC focused run. Both tests failed for
-the exact order with current source = mint = document on
-provenance-red-20261228T112744. Startup still has the sole
-native lane. Supported-size safety probe staged separately
+095256 passed including a real later picture. Cold branch
+tmp/dec28-startup from 4681c937. Real failures on 9a30184e.
+f67c3750 passed 13/15, missing native request identity twice.
+c1728b66 matches at actual binding and request. Six resolver
+checks, both original failures confirmed, then 15/15 on
+provenance-green-20261228T113451. Reopened the saved 1024²
+at half resolution, new drawing session, window before work,
+correct first marks and Undo. No larger launch yet.
+Mutations and 159 covering tests remain. Safety probe ready
 in reopen-5000-allocation-guard.md. No large run. See
 ~/PaintWork/dec28-startup/NOTES.md.
 See ~/PaintWork/dec28-brushjoin/NOTES.md. Review actual
