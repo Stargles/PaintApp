@@ -26,7 +26,9 @@ original pictures. remaining88-triage 155114 on the same
 binary reached all 88. UI 12–15 passed 75 with six opt-in
 skips. Hide showed correct pictures, Multiply and effect-off
 did not finish in their observation windows. Playcheck 5/6.
-HSV bar 2–3 still showing at 30.1s, clear on the next read.
+HSV bar 2–3 still showing at 30.1s, first clear at +37.58s.
+App peak 1,193.1 MiB over 1,165 before footprint assertion.
+Review both issues separately.
 Host warning. Overall 81 passed, six skipped and one failed,
 diagnostics only. Granted scoped Xcode clean of superseded
 105011 and only the failing Playcheck method on the unchanged

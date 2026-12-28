@@ -340,6 +340,13 @@ The passing counts below do not measure feature completion.
   Playcheck and the earlier traces. Keep the original result
   and the 30 s gate. Trace actual frame work if needed without
   changing the measurement or attributing a cause by timing.
+  The separate sampler found 1,193.1 MiB in the same Debug
+  Playcheck, above 1,165 MiB. The HSV deadline assertion
+  fired before the later footprint check. Reconcile which
+  process, phase, instantaneous and kernel peak, and what
+  retained or requested memory in that interval. Check the
+  unchanged isolate, earlier runs and prior app if necessary.
+  Preserve both failures independently. No limit changes.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure

@@ -801,7 +801,11 @@ the fill. **Still red at the Move** once (1,175 MiB; the other run passed the Mo
 Dec 28, ee296af8, remaining88-triage 155114. Playcheck
 passed five cases, missed HSV in the memory test. At
 30.1 s bar 2–3 still showing. A later assertion snapshot
-found the bar clear and no active bake. No exact end time.
+found the bar clear and no active bake. First clear read
+at +37.58 s, no exact end time. Sampler found app peak
+1,193.1 MiB vs 1,165 at method t382.01, server 332.2
+MiB vs 450. The failed assertion was the 30 s deadline.
+Check attribution separately from that failure.
 Memory pressure warning. See ~/PaintWork/dec26-combined.
 Dec 27, bc27a535, restored quick-stroke setup. Seven marks correct
 through Cut. Sole Debug Playcheck failure at 30.1 s, bar 3 still
