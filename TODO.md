@@ -48,6 +48,12 @@ an uncommitted benchmark. No old comparison or user files removed.
 **Dec 26 morning, Kevin.** Keep the progress table frank about the distance to all
 features working, regressions checked, and a verified build on the iPad. Distinguish
 the next install from the whole roadmap. New report 196 is a pre-install check.
+Dec 28 02:04 UTC. Kevin asked for a percentage from the handoff.
+Use remaining work as the baseline and distinguish original five,
+next tested iPad release and full feature completion. Current rough
+estimates by effort are 75% of the five, 55% toward the next install,
+35% toward usable 16K and 35% of the full remaining roadmap.
+These overlap. Track verification counts separately.
 
 **Open work from the Dec 23 handoff, in integration order**
 
