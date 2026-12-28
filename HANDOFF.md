@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 39% at 08:53 UTC. AC attached, 80% battery. One build
+Meter 41% at 09:07 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -15,8 +15,10 @@ expected skips, one failure and 74 unrun. Record my actions
 was not found. The test dragged above the screen using a
 Settings frame from the entry animation. Isolated 083451
 passed on the same binaries. Correct the shared test driver
-only. 516b1658 has the slot for the four Settings classes,
-21 cases. Include FlightRecorder in the full plan, now 2,419.
+only. 516b1658 passed 20/21. The original method is green.
+The new visibility check missed recorder.share in the second
+case. See TODO. FlightRecorder adds three IDs, now 2,419.
+Brush A/B has the slot since 09:07 UTC.
 On 32e1102a the pressure step now works and frees all source
 bytes, but a first zoom sample was 134 vs <100. See TODO 32,
 ~/PaintWork/dec28-brushjoin/complete-20261228T083906.

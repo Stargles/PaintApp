@@ -928,6 +928,15 @@ build and the pre-scheduler base, pictures compared).
   A dry integration with 6400e81d retained all 83 non-record
   changes including the four corrected tests, no conflicts.
   Candidate app matches 9856645b. No branches moved.
+  084444 on 516b1658 passed 20/21. All FlightRecorder,
+  InteractionHitch and TopBarMenus checks passed. The formerly
+  failing stack test passed with settled Settings bounds and
+  valid gestures. The other SceneRecording case failed the new
+  guard for recorder.share. Identify actual geometry, visibility
+  and hit target. Check for scroll overshoot or a stale control.
+  Preserve the negative position guard and protect the complete
+  manual recording journey, including the earlier stroke.
+  Pressure warning cleared on private simulator cleanup.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -2415,6 +2424,7 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   focused-plan.py --held-ab. Run the two cold launches, verify
   actual exposure and matched pose before comparing first zoom,
   accepted detail and Undo. Reverse exactly, no release change.
+  The two matched methods have the only slot from 09:07 UTC.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing

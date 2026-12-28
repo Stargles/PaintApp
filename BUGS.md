@@ -14,6 +14,9 @@ preconditions. Rerun the same method alone. See TODO.
 A Settings scroll began from a stale, negative accessibility
 frame during entry, before it reached its settled position.
 The test dragged outside the window and returned to Gallery.
+516b1658 corrected that interaction, but its new visibility
+check failed for recorder.share in the adjacent manual recording
+test. Retain that red and verify all four classes after correction.
 See the 051941 footage. No app failure established.
 
 ## A refused brush cell blanks the stroke until refresh — Dec 28
