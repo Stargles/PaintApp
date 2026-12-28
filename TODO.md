@@ -767,6 +767,26 @@ build and the pre-scheduler base, pictures compared).
   the old failure or loosen the check. No UI 04 until triaged.
   Plan remaining diagnostics to avoid repeating the same long
   setup without evidence. A partial run is not a complete pass.
+  030527 UI 03 final 28/29. Cut observed one replacement where
+  the test requires more than one. To Cross never ran in that
+  method. The video shows 821 connected dark pixels before the
+  crossing, 803 across four runs before lift and after. One line
+  offers just one independent crossing. Superseded previews can
+  be dropped. Three-line To Cross in the same class passed. No
+  app defect established. Setup 040109 stopped at boot load before
+  any test. Keep the warm isolated check on the same binary.
+  On tmp/dec26-combined strengthen the fixture, test only. Supply
+  multiple separated crossings, retain the >1 requirement, real
+  live changes and distinct commit timing. Verify center and end
+  pixels while applicable, committed result and one Undo for each
+  mode. Use existing view/recording evidence. Keep the original
+  failure, check false positives and run the whole class. Verify
+  source delta solely in the reviewed tests before regenerating
+  the six-topic plan. No product edit or lower threshold.
+  Isolated run 040357 failed at the identical >1 assertion, one
+  actual method on unchanged binaries, normal pressure and 64%
+  CPU idle. Keep the original bundle and compare both videos.
+  Brushjoin gets the short native slot during the test edit.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from

@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 12% at 03:48 UTC. AC attached, 80% battery. One build
+Meter 14% at 04:07 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 Release controls 7/7. Combined 013651 stopped on pressure. In
 015554 logic had 2,073 passes and two expected skips. UI 01
@@ -25,12 +25,15 @@ except three records. Both fixes now in tmp/dec28-brushjoin
 df52ee12. Its NOTES has the initial 21 cases. Store ownership
 excluded the suspected concurrent clear. See TODO 32.
 No native verification yet for either brush change.
-Fresh 030527 on 9856645b has the only native slot. See
-~/PaintWork/dec26-combined/NOTES.md before any restart. 2,416
-checks in one hold. Logic 2,073 passed, two expected skips.
-UI 01 passed 23/23 and UI 02 passed 25/25, both tall imported
-marks confirmed. UI 03 from 03:48 UTC. CuttingModes failed.
-Inspect evidence and isolate on the unchanged build first.
+Combined 030527 on 9856645b stopped after UI 03. Logic 2,073
+passed, two expected skips. UI 01 passed 23/23 and UI 02 passed
+25/25, both tall imported marks confirmed. UI 03 passed 28/29.
+Cut observed one replacement, wanted >1. Video shows an actual
+gap in the single line before lift. Isolated 040357 same red.
+264 unrun. Keep the original build. Strengthen the actual
+gesture with multiple crossings in tmp/dec26-combined. Test
+only. Give tmp/dec28-brushjoin a first focused run in the meantime.
+See ~/PaintWork/dec26-combined/NOTES.md before any restart.
 Keep both old-code comparisons open. For the manual layer
 recording experiment see TODO 20 and fidelity/paper.
 Latest confirmed origin/main 62de2409. Only records changed on local main

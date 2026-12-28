@@ -12,6 +12,11 @@ testCutAndToCrossBothPreviewLiveWithDifferentCommitTiming.
 Confirm which picture or action failed and rerun it alone on
 the same binary. The Dec 21 incident does not establish a cause
 here. See TODO combined checks.
+Video confirmed a real cut before lift, retained after release.
+One successful picture replacement for one crossing tripped an
+assertion requiring two. The sweep only crosses one horizontal
+mark. To Cross in that method was never reached. Recheck with
+several distinct intersections and keep the same requirement.
 
 ## A refused brush cell blanks the stroke until refresh — Dec 28
 
