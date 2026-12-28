@@ -852,6 +852,22 @@ build and the pre-scheduler base, pictures compared).
   identity or lost ownership. Preserve this evidence and start
   all 2,416 fresh. No previous results credited. Reuse only
   exact verified compilation if safe. No official tool changes.
+  Temporary runner now waits at most 5×15s on initial boot.
+  Requires two consecutive healthy samples and stops if the slot
+  or exact simulator identity changes. Offline 47 guard checks,
+  40 photo checks green. No supported reuse of the initial build.
+  Remove the superseded 050622 DerivedData after evidence checks.
+  Treat short CPU dips after a complete group with the same bounded
+  no-work wait. Keep all existing thresholds and stop on critical
+  pressure, invalid samples, wrong ownership, persistent overload,
+  STOP or red. No automatic retry or release tool changes.
+  59 pressure guard checks and 40 Photos checks passed offline.
+  Warm startup and transient CPU recovery use at most five 15s
+  passive waits. No CPU-driven reboot. The existing warning-only
+  path can shut down an owned idle simulator once. Stop if CPU
+  remains low, work is active, or the correct simulator or lock
+  is lost. Do not apply the wait to a timing bench. Removed the
+  verified empty-run build. Start fresh from 43b8769d.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -2291,6 +2307,16 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   before Undo. Require release on Undo. While the combined
   boot check is prepared, use the short slot to run this case
   alone. Do not add another delay if the real handoff works.
+  051352 on b69cfdd5 passed the build then failed 1/1. Revision
+  2 handed off complete. The layer picture was ready before
+  pressure. The real held source and scratch had both gone away.
+  No stuck memory in that run, and no pressure proof. Both screen
+  checks reached lift. A delayed bake alone cannot hold the
+  earlier view. Use a test-only pause at the complete picture
+  handoff, outside any running scheduler job. Bind to the actual
+  layer, owner, revision and cancellation, and prove that new
+  edits, Undo or retirement cannot install a stale result.
+  Keep the measured controls and no increased time limits.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing

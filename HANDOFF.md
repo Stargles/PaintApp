@@ -5,14 +5,14 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 20% at 05:12 UTC. AC attached, 80% battery. One build
+Meter 21% at 05:17 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
-050622 on 43b8769d compiled but ran zero tests. 4.98% idle
-at simulator startup. Require bounded warmup like the class
-check, guard unchanged. In that interval run the single held
-editor case on b69cfdd5, without the artificial R1 delay.
+050622 on 43b8769d compiled but ran zero tests at 4.98%
+idle after first boot. Temporary runner now waits for recovery.
+59 pressure and 40 photo checks clean. Run all six topics on
+43b8769d after cooldown.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
 passed and two expected skips. UI 01 passed 23/23 and UI 02 passed
@@ -34,8 +34,10 @@ tiles released all 2,383,872 source bytes and were recovered on pan
 and fit. The remaining editor case drew correctly but missed a 15s
 pressure marker. Diagnostic proved the artificial 30s vector
 sleep blocks the lower-priority request before pressure is
-applied. Full 49-cell revision present, scratch gone. Use a
-test-only delay away from the scheduler. Keep all assertions.
+applied. Full 49-cell revision present, scratch gone. 051352
+on b69cfdd5 removed the artificial vector delay, then the real
+layer picture arrived and retired the held source before
+pressure. A test-only hold must be after scheduler completion.
 See ~/PaintWork/dec28-brushjoin and TODO 32. No changes to
 the candidate based on this experiment.
 
