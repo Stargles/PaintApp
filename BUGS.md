@@ -910,7 +910,15 @@ byte cumulative high. d030e246 in 191701 measured 927,329,576
 at sampled peaks. Ledger high still 934,709,576, above
 931,135,488, with ~91 MiB unlocked GPU pool and working,
 readback and mask at the same event. Five exact pixel oracles
-and warm/cold walks passed. No verdict yet on ownership.
+and warm/cold walks passed. Matched diagnostics verified
+one new retained upload, 7,380,000 bytes, already included
+in the working grant when the retained entry grew from
+88,560,000 to 95,940,000. No other textures changed then.
+The old version also charged new scratch and upload bytes
+twice at this point. Its original pre-transfer working set
+was independently too large. See dec28-hsv/peak-trace-prepared
+and TRANSFER-ASSESSMENT.md. All 13 vs 54 operations used
+Metal with equal artwork and walks. No timing qualification.
 MEASURED on both green runs of the Dec 7 fix (PERFORMANCE §42): under HSV, `MetalCompositor:694` (a strip's working
 textures, 94–167 MiB) was granted past the budget `[holds]` 13–14 times a run and `:696` (its readback, 31 MiB) 13–15
 times — asked part-way by an answer already holding its frame, against SCHEDULER.md rule 5 (admit the peak once). The

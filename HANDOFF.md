@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 85% at 19:25 UTC. AC attached, 80%. One build
+Meter 88% at 19:47 UTC. AC attached, 80%. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -64,8 +64,11 @@ d030e246 sizes whole live vector grades to actual room.
 191701 benchmark remains red. All five arms matched full
 oracles and 4/3/2/0 and 2 walks. Sampled held 927,329,576
 bytes but exact ledger high 934,709,576 vs 931,135,488.
-Trace GPU pool lifetime. 54 chunks vs 13 need a cost
-comparison. Check relevant logic and mutations after fix.
+Matched identity traces proved a 7,380,000 byte upload
+charged twice during grant → cache transfer. Old real
+excess independent. 13 → 54 chunks all Metal, no fallbacks,
+identical drawings and walks. Atomic transfer proof next,
+see ~/PaintWork/dec28-hsv/peak-trace-prepared/TRANSFER-ASSESSMENT.md.
 See ~/PaintWork/dec28-hsv/REGRESSION-DESIGN.md.
 Keep ee296af8 unchanged. No combined credit across runs.
 Current test-only revisions include 43b8769d Cut, 516b1658

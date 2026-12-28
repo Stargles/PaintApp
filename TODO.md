@@ -426,6 +426,18 @@ The passing counts below do not measure feature completion.
   for actual ownership overlap and event ordering. Compare
   cost against the old 13 chunks after the change to 54.
   Keep the exact cap. No blanket margin or hidden charge.
+  Matched event and texture identity proved the duplicate
+  entry during Metal completion. Old code also exceeded the
+  cap before that event. Retain both tests. On tmp/dec28-hsv
+  transfer ownership once under the existing lock for that
+  same budget and completed work. Full final resident charge
+  and real admission peak remain visible. Return only spent
+  transient room, never the resident bytes, to any open
+  reservation. Test nested, closed and standalone requests,
+  other active memory, eviction, shrink, repeated release
+  and bad inputs. No artificial trim. Verify original five
+  drawings, exact peak, normal and constrained paths, real
+  Playcheck, relevant callers and deliberate faults.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure
