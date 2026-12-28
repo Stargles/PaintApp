@@ -17,6 +17,9 @@ One successful picture replacement for one crossing tripped an
 assertion requiring two. The sweep only crosses one horizontal
 mark. To Cross in that method was never reached. Recheck with
 several distinct intersections and keep the same requirement.
+43b8769d passed 4/4. Cut replaced the picture six times,
+To Cross three. All five pictures correct, including Undo.
+Deliberate faults, restored run and combined run pending.
 
 ## A refused brush cell blanks the stroke until refresh — Dec 28
 

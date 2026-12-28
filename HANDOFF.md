@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 15% at 04:21 UTC. AC attached, 80% battery. One build
+Meter 16% at 04:30 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 Release controls 7/7. Combined 013651 stopped on pressure. In
 015554 logic had 2,073 passes and two expected skips. UI 01
@@ -27,7 +27,8 @@ excluded the suspected concurrent clear. See TODO 32.
 First 21 selected on df52ee12. 18 passed, two red, one missing.
 Real denial now keeps ink, held source freed under pressure.
 See TODO 32 for the mistyped file case and remaining reds.
-Keep incremental data, no active simulator in that checkout.
+9c90cc96 is test-only, with generated and checked selectors.
+It holds the native lane from 04:30 UTC. Retest all 21.
 Combined 030527 on 9856645b stopped after UI 03. Logic 2,073
 passed, two expected skips. UI 01 passed 23/23 and UI 02 passed
 25/25, both tall imported marks confirmed. UI 03 passed 28/29.
@@ -35,7 +36,9 @@ Cut observed one replacement, wanted >1. Video shows an actual
 gap in the single line before lift. Isolated 040357 same red.
 264 unrun. 43b8769d on tmp/dec26-combined changes one test
 file with three crossings, unchanged >1 checks and both Undos.
-Run the four CuttingModes methods next. One simulator or build.
+Four CuttingModes tests passed. Reviewed five screenshots.
+Cut updated six times and To Cross three. Next deliberate
+gesture faults and a restored pass after the brush run.
 See ~/PaintWork/dec26-combined/NOTES.md before any restart.
 Keep both old-code comparisons open. For the manual layer
 recording experiment see TODO 20 and fidelity/paper.

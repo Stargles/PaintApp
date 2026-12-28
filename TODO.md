@@ -800,6 +800,13 @@ build and the pre-scheduler base, pictures compared).
   Keep earlier red evidence and verify the recompiled file and
   changed executable with the existing 030527 derived data.
   See ~/PaintWork/dec26-combined/CUT-PREVIEW-VERIFY.md.
+  Four CuttingModes methods passed on 43b8769d, 042216. Verified
+  new test binary. Cut updated six times, To Cross three. Both
+  replaced the preview. No base render or regression recorded.
+  Five landscape screenshots showed three marks, three cuts and
+  six surviving ends, restored marks, a blank page, then all three
+  marks restored. Deliberate gesture faults and restore still
+  required. Keep the changed test isolated from product code.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -2170,7 +2177,16 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   than ActualFile in the invocation. Generate selectors from
   the already verified plan and reject any mismatch of planned,
   launched and reported IDs. Verify all 21 again after triage.
-  No native work during Cut.
+  9c90cc96, test only. Use the measured exposed paper, preserving
+  every real ink check. Keep the sharp view for a reuse check
+  and use a disjoint cold viewport to require actual reads. Probe
+  post-release ownership with a weak reference and the UI's
+  normal autorelease boundary. Keep all retirement assertions.
+  ~/PaintWork/dec28-brushjoin/focused-plan.py generates 21
+  selectors, checks the xcodebuild invocation and checks observed
+  results. Rejected the actual first typo and missing result plus
+  deliberate bad, absent and duplicated selectors. Retest all 21
+  after the four CuttingModes checks release the native slot.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing
