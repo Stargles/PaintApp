@@ -867,7 +867,8 @@ build and the pre-scheduler base, pictures compared).
   path can shut down an owned idle simulator once. Stop if CPU
   remains low, work is active, or the correct simulator or lock
   is lost. Do not apply the wait to a timing bench. Removed the
-  verified empty-run build. Start fresh from 43b8769d.
+  verified empty-run build. Started fresh from 43b8769d at
+  05:19:41 UTC, run 051941, one serial hold, 2,416 planned.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -1677,6 +1678,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Do not trust it as a guard. Check real requests first on a
   small seeded board and an empty control, with and without
   pre-allocation interception. No large run until safe.
+  ~/PaintWork/dec28-brushjoin/editor-16k-audit.md maps the
+  requests. Prepare the first reversible diagnostic on the
+  32e1102a editor with a seeded and blank 1024² still. Separate
+  legitimate fit at native resolution from an unmeasured viewport.
+  Verify normal and intentionally refused cases before any scale-up.
   **Repeated edits, Dec 27.** On the 48cab21a editor base, exercise
   several edits, reopen the cached picture and force eviction within a
   small test directory. Compare files actually left on disk with the
@@ -2317,6 +2323,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   layer, owner, revision and cancellation, and prove that new
   edits, Undo or retirement cannot install a stale result.
   Keep the measured controls and no increased time limits.
+  32e1102a on tmp/dec28-brushjoin. ccdff765 holds the completed
+  result in this Debug simulator case, whether callback or cached
+  memo. Only the matching live canvas, layer, cel, document and
+  held version qualify. Expiry checks again before a normal
+  refresh. No worker sleep. Single method then 21 still to run.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing

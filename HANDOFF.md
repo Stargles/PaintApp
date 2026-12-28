@@ -5,14 +5,15 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 21% at 05:17 UTC. AC attached, 80% battery. One build
+Meter 22% at 05:22 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
 050622 on 43b8769d compiled but ran zero tests at 4.98%
 idle after first boot. Temporary runner now waits for recovery.
-59 pressure and 40 photo checks clean. Run all six topics on
-43b8769d after cooldown.
+59 pressure and 40 photo checks clean. The only native slot
+belongs to 051941 on 43b8769d, started 05:19 UTC. Inspect
+~/PaintWork/dec26-combined/NOTES.md before any restart.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
 passed and two expected skips. UI 01 passed 23/23 and UI 02 passed
@@ -37,7 +38,9 @@ sleep blocks the lower-priority request before pressure is
 applied. Full 49-cell revision present, scratch gone. 051352
 on b69cfdd5 removed the artificial vector delay, then the real
 layer picture arrived and retired the held source before
-pressure. A test-only hold must be after scheduler completion.
+pressure. The test-only hold in 32e1102a is after completion.
+Run the single case and then all 21. The small startup diagnostic
+is separate. No 8193 or larger editor run until reviewed.
 See ~/PaintWork/dec28-brushjoin and TODO 32. No changes to
 the candidate based on this experiment.
 
