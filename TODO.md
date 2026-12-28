@@ -2069,6 +2069,19 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   reversed, private simulator and build removed. See
   ~/PaintWork/dec27-liftcontrol/NOTES.md. Investigate retained
   versions and scheduler recovery separately from missing ink.
+  Dec 28, separate tmp/dec28-held at the tested base, 4681c937,
+  for the same pressure cases. Use the real files and scheduler.
+  Start with the unchanged two failing cases and two controls.
+  Make held plain ink retain a recoverable version without pinning
+  its source forever. Keep the previous complete picture visible
+  as the viewport changes. No touch-path reads, writes or deleting
+  the last file. Check request identity including coverage, level,
+  placement, revision and retirement before replacing the displayed
+  group. Cover late pan after fit, cancellation, admission refusal
+  then retry and release after readers drain. No new storage system,
+  borrowed memory or full sheet. Test with both temporary traces
+  removed. Keep the disappearing stroke change separate and the
+  release branch untouched. See ~/PaintWork/dec28-brush-recovery.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
   tmp/dec26-scratch, find a bounded way to trigger and observe a
   genuine allocation refusal partway through a real editor stroke.
@@ -2137,6 +2150,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   refusals must keep the previous valid prefix until replacement,
   remove it on retirement or cancellation, retain bounded memory
   and avoid a touch-path retry loop. Include the last moving sample.
+  568644f9 preserves the failing gesture, cbb36f30 limits pending
+  work during a refusal, remembers completed cells and prevents a
+  prefix from standing in for the final drawing. Not yet built.
+  Run both arms, persistent refusal, a partial dab, edit and Undo,
+  retirement, overflow and the existing controls. Verify exact
+  pixels and mutation checks before combining with other changes.
   **Current-size brush check, Dec 27.** On tmp/dec26-liveboard
   0ac02cc7 isolates the first edit on a 64² surface after a spill,
   at zero and offset positions. Proposed 38afbdd7 removes the second
