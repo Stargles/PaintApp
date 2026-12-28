@@ -837,6 +837,10 @@ build and the pre-scheduler base, pictures compared).
   confirmed both modes and Undo. No product change. Remove old
   build products and rerun all six topics, clean 43b8769d, no
   partial reuse, after the one brush diagnostic.
+  030527 build removed after exact clean binary and evidence
+  verification. Tree-only rehearsal showed 80 changed files.
+  Exact app, tests, scheme and specifications from 43b8769d and
+  records from local main. Recheck on the final head.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -2233,6 +2237,21 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   priorities or the release app. Verify the correct visible
   drawing during any wait. Record what is held up separately
   from the root of the previously pinned 36 source tiles.
+  First trace compile stopped before tests. The UI target
+  compiles CanvasInk without the app-only probe. Keep trace
+  wiring in the app host via a simulator-only callback. Reverse
+  both versions exactly. Unchanged 15s/30s checks and timings.
+  The corrected diagnostic reproduced the same timeout. Complete
+  held revision 2, 49 cells, scratch gone, source present and no
+  retirement. One request stayed at the first checkpoint behind
+  a higher-priority answer with no active touch. That answer took
+  30,041 ms under a deliberate 30s delay. No pressure attempted.
+  Both temporary traces reversed and 9c90cc96 clean. Check whether
+  delaying the bake alone is enough to keep a real held picture
+  after release. Otherwise hold a finished base before display
+  in the test only. Preserve the 15s assertion, real files, held
+  lifetime, pixel, pan, zoom, pressure and Undo checks and the
+  real scheduler. No product or priority change.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing

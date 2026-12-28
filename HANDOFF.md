@@ -9,9 +9,8 @@ Meter 19% at 05:00 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
-The brush worker has the native slot from 05:00 UTC for one
-diagnostic on 9c90cc96. Verify its temporary patch is reversed.
-Then run the full six topics on tmp/dec26-combined 43b8769d.
+Brush diagnostic finished. Temporary patches removed. Run the
+full six topics on tmp/dec26-combined 43b8769d. One native job.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
 passed and two expected skips. UI 01 passed 23/23 and UI 02 passed
@@ -31,9 +30,12 @@ combines 35a71b47 and e88d6720. Exact 21 case list in
 20/21. The real stroke survived a 30,720-byte refusal, the 36 held
 tiles released all 2,383,872 source bytes and were recovered on pan
 and fit. The remaining editor case drew correctly but missed a 15s
-pressure marker. Test the unchanged 30s artificial workload with the
-removable trace in that folder. See replay-20261228T043017.md and
-TODO 32. No changes to the candidate based on this experiment.
+pressure marker. Diagnostic proved the artificial 30s vector
+sleep blocks the lower-priority request before pressure is
+applied. Full 49-cell revision present, scratch gone. Use a
+test-only delay away from the scheduler. Keep all assertions.
+See ~/PaintWork/dec28-brushjoin and TODO 32. No changes to
+the candidate based on this experiment.
 
 Latest confirmed origin/main 62de2409. Only records changed on local main
 since sync. Push failed with Keychain unavailable (-25291). Keep local
