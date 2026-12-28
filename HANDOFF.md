@@ -27,7 +27,11 @@ versus new 134/119, same transform. New visible regression
 in experimental brush only. Keep both thresholds. Cold startup
 1024² did allocate all three before layout. Narrow refusal
 095256 passed including a real later picture. Source only now
-on the separate startup regression pending the native lane.
+on tmp/dec28-startup (4681c937 + test revision 9a30184e).
+The offline checker on real traces found blank pair/bake at
+3/10, window 21. Drawn pair/native/bake at 3/8/15, window 27.
+Ten perturbations exercised the checks. No new XCUITest run yet.
+Use ~/PaintWork/dec28-startup/NOTES.md for red then green.
 See ~/PaintWork/dec28-brushjoin/NOTES.md.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073

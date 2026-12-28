@@ -1575,7 +1575,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   and no public limit, appearance or release candidate changes.
   Use tmp/dec28-startup from origin/main advanced to 4681c937.
   Same code and tests as 227d5dac without the experimental brush.
-  Confirm cold code identity before attributing the traces.
+  Cold entry code matched the measured path. The captured
+  blank and drawn 1024² opens both failed the new order check.
+  Preserve 9a30184e for the real two-method failing control
+  when the lane is free. Prepare the minimal change separately
+  on top. Never count offline evidence as those two tests.
+  Prove rotation, zero bounds, rapid document change, first
+  valid layout, repeated layout and Undo on both sizes of view.
+  Keep instrumentation opt-in and remove any duplicated setup.
   **Repeated edits, Dec 27.** On the 48cab21a editor base, exercise
   several edits, reopen the cached picture and force eviction within a
   small test directory. Compare files actually left on disk with the
