@@ -882,6 +882,11 @@ build and the pre-scheduler base, pictures compared).
   six ends, blank page and both Undos. 2,150 passes plus two
   expected skips and zero failures through those groups. UI 04
   underway at 06:17 UTC. Full hold and release gates still open.
+  UI 04 passed 28/28. UI 05 passed 21, skipped one optional
+  owner-scene check. Blue grid continuous, brush ends intact.
+  UI 06 passed 30/30 including the five-layer stroke, pan,
+  retained ink, erase and frame step. Total 2,229 passed, three
+  expected skips. UI 07 running 07:20 UTC, 184 still scheduled.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
