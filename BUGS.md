@@ -19,6 +19,15 @@ check failed for recorder.share in the adjacent manual recording
 test. Retain that red and verify all four classes after correction.
 See the 051941 footage. No app failure established.
 
+## Temporary blocky edges when zooming a held stroke — Dec 28
+
+Experimental 32e1102a after lifting, before the normal layer
+picture is accepted. Two first-zoom probes registered 134 and
+119 instead of below 100. Pressure and resident frames matched
+exactly. Once sharp detail arrived these became 15 and 10.
+Compare the older synchronous presenter under the same hold.
+See ~/PaintWork/dec28-brushjoin/ab-20261228T090732-comparison.
+
 ## A refused brush cell blanks the stroke until refresh — Dec 28
 
 Experimental 227d5dac, 2048² vector drawing via simulated touch.

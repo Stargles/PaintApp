@@ -19,11 +19,13 @@ only. 516b1658 passed 20/21. The original method is green.
 The new visibility check missed recorder.share in the second
 case. See TODO. FlightRecorder adds three IDs, now 2,419.
 The 12-item list scrolled past the newest Share button.
-Recorder has the lane for the isolated check and full four
-classes with a bounded scroll toward the correct target.
+091226 isolated one recording passed. Recorder has the lane
+to verify the bounded scroll on all four classes now.
 The brush A/B is complete. Two first-zoom samples failed
 identically under both ordinary and forced pressure. Exact
-pan and Undo looked correct. See TODO 32.
+pan and Undo looked correct. First zoom is visibly blockier
+than settled detail. Prepare 227d5dac for an old presenter
+comparison off the native lane. See TODO 32.
 See ~/PaintWork/dec26-combined/NOTES.md. No full retry yet.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073

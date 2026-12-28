@@ -950,6 +950,9 @@ build and the pre-scheduler base, pictures compared).
   Repeat all four classes in the order with all 12 recordings.
   Single-method triage and the reviewed correction have the
   lane after the large-canvas comparison. No concurrent jobs.
+  091226 isolated second method passed 1/1 on unchanged 516b1658.
+  One visible row showed the correct Share and two strokes.
+  Complete the original 21 with the long list before restarting.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -2447,6 +2450,15 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Determine if this is equally different from the older display.
   Keep both failures visible. Do not treat equality between two
   new-code variants as evidence that they match the old picture.
+  Full 2160×1620 captures in both arms matched exactly on lift,
+  first and settled zoom, first and settled pan and after retirement.
+  The temporary zoom differs from settled in 5,202 pixels, with
+  blocky edges, 134/119 becoming 15/10. All 770 columns had ink.
+  Prepare a disposable old resident baseline on 227d5dac, matching
+  the completed-result hold, pose, level and gestures. Compare
+  real first and settled pixels. Keep every threshold and retain
+  both images. If new, look for a bounded sharp transition. Show
+  Kevin the A/B before accepting any loss of quality.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing
