@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 49% at 10:03 UTC. AC attached, 80% battery. One build
+Meter 53% at 10:41 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -24,8 +24,10 @@ Logic complete 2,073 passed, two expected skips. UI 01 passed
 23/23. Stopped before UI 02 when the photo staging step saw
 2.3% CPU idle after the outer boundary passed at 86.61%.
 Staging booted the shut down simulator. No import or UI 02
-started. Check bounded fresh boot handling before staging.
-Use the interval for the small startup checks only.
+started. The new initial-boot guard covers this step, with
+68 pressure, 46 staging and 15 asset cases passing, including
+the actual 2.3% case. One import only. Removed 1.1 GiB build.
+Fresh combined needed when the small check releases the slot.
 16K 095656 old presenter control 1/1 on the 5000² single
 frame with a 2048×1580 viewport. First zoom 15/10
 versus new 134/119, same transform. Preserve available detail
@@ -37,11 +39,13 @@ in experimental brush only. Keep both thresholds. Cold startup
 on tmp/dec28-startup (4681c937 + test revision 9a30184e).
 The offline checker on real traces found blank pair/bake at
 3/10, window 21. Drawn pair/native/bake at 3/8/15, window 27.
-Ten perturbations exercised the checks. No new XCUITest run yet.
-b449f3f3 then f67c3750, unbuilt. The real layout drives the
-current window, real session identity and current drawing.
-Review scope before native tests. Use
-~/PaintWork/dec28-startup/NOTES.md for red then green.
+On actual red-20261228T103510, both 9a30184e tests failed only
+on the intended order. Blank bake/pair 2/3 before window 4.
+Drawn bake/native/pair 2/3/4 before window 5. Correct first
+ink, landed stroke and Undo, eight pictures inspected.
+b449f3f3 then f67c3750, real layout drives the current camera
+and session. 15 focused next. No broad or large test until
+these pass. See ~/PaintWork/dec28-startup/NOTES.md.
 See ~/PaintWork/dec28-brushjoin/NOTES.md.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
