@@ -5,78 +5,51 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 91% at 20:09 UTC. AC attached, 80%. One build
+Meter 92% at 20:22 UTC. AC attached, 80%. One build
 or test at a time, occasional queue tables, clean throughout.
 
-**Active.** See TODO and the current NOTES before running anything.
-tmp/dec26-combined ee296af8. No app change from 9856645b.
-Run 115543 ended at UI 11. See FINAL-INCOMPLETE.md in
-the run directory under ~/PaintWork/dec26-combined. 2,363
-passed, three expected skips, one failure and 88 unrun.
-The uncut stroke was correct. After Cut Undo, the toast
-appeared and ink vanished. The background frame did not settle
-within 400s. The app kept answering. Video stopped after Undo,
-before the wait, and pressure was elevated. The next Undo/Redo
-test passed. The remaining 88 ran separately, see below.
-Warm isolated 153939 passed, 5.5s and 4.6s after the second
-Undo for Cut and Erase. Both ran with memory warning. Just
-before Undo the isolate was already baked, original still
-live. Match that exact phase, retain 400 seconds and the
-original pictures. remaining88-triage 155114 on the same
-binary reached all 88. UI 12–15 passed 75 with six opt-in
-skips. Hide showed correct pictures, Multiply and effect-off
-did not finish in their observation windows. Playcheck 5/6.
-HSV bar 2–3 still showing at 30.1s, first clear at +37.58s.
-App peak 1,193.1 MiB over 1,165 before footprint assertion.
-Review both issues separately.
-Host warning. Overall 81 passed, six skipped and one failed,
-diagnostics only. Xcode clean 105011 succeeded, 181 MiB
-left, logs retained and current hashes intact. Isolated
-Playcheck 170030 failed too. 1,192.4 MiB just after HSV,
-bar 2–3 still up at 30s, first clear at +37.63s. Host
-warning again. No precise finish or proof of cause.
-Undo 171541 matched live and landed at the first Undo.
-2/2 passed, pictures verified, delays finite, no stall.
-The active job was frame two in each case. 180820
-matched the finished frame-one Cut only. 184224 matched
-the live frame-one job at actual Undo history entry.
-Cancelled, restored, both pictures confirmed. Finished
-arm missed the token when it deferred and reissued.
-Keep the original failure open. No product edit.
-Matched HSV candidate red on the same bar 2–3. App peak
-1,227.6 MiB at +2.89s after commit during the live pair.
-Pair finished +5.249, first bake +5.251, final land
-+39.381. Six frames spent 33.79s composing, room and
-writes small. No incoming host event. Simultaneous memory
-grants do not show concurrent work. Control bc27a535 red
-too, +37.185s from commit. Earlier Fill peak 1,142.1.
-Brush readbacks, pressure samples and zoom cache differed.
-Do not assign a cause yet. Both traces classified serial by
-hsv-control-prepared/execution-overlap.py with negative
-controls. See ~/PaintWork/dec26-combined/HSV-MATCHED-REPORT.md.
-Scoped Xcode clean on both comparison DDs recovered about
-1.8 GiB. Results retained. Identical app on a4f9fe54 in
-tmp/dec28-hsv. ee903a84 test-only benchmark 1/1 passed.
-Exact reference images on 1/2/3/5 warm controls, all
-1,068,344,576 bytes held vs 888 MiB. b9d5e409 adds
-actual cap and roomy walk assertions. Original failed five.
-d030e246 sizes whole live vector grades to actual room.
-191701 benchmark remains red. All five arms matched full
-oracles and 4/3/2/0 and 2 walks. Sampled held 927,329,576
-bytes but exact ledger high 934,709,576 vs 931,135,488.
-Matched identity traces proved a 7,380,000 byte upload
-charged twice during grant → cache transfer. Old real
-excess independent. 13 → 54 chunks all Metal, no fallbacks,
-identical drawings and walks. bbe47785 commits the atomic
-transfer in MemoryBudget and MetalCompositor with four
-new tests. Initial pressure stop before any tests. Same
-binary on fresh private simulator passed 203/203. All five
-art arms match, sampled and cumulative peaks fit, zero
-overdrafts or refusals. Real memory Playcheck method next.
-Exact selector counts below. Design and before/after proof,
-see ~/PaintWork/dec28-hsv/peak-trace-prepared/TRANSFER-ASSESSMENT.md.
-See ~/PaintWork/dec28-hsv/REGRESSION-DESIGN.md.
-Keep ee296af8 unchanged. No combined credit across runs.
+**Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
+which has the exact app and tests of tmp/dec26-combined
+ee296af8. Neither merged. See ~/PaintWork/dec28-hsv/NOTES.md.
+203/203 focused passed. Real Debug Playcheck still red.
+App high 1,141.7 MiB at Fill vs 1,165, server 332.1 vs 450.
+During HSV sampled high 872.6 MiB vs 1,105.1 before, correct
+pictures. Bar 2–3 at the original 30s limit, first clear at
+35.6 s. Later steps never ran. Sole lane granted for deliberate
+faults on transfer, strip pricing and art. Next address serial
+frame cost. No full repeat until failures are addressed.
+
+**Memory proof.** Five cap failures b9d5e409 before edits.
+d030e246 fits live grades into actual shared room. Exact
+drawings and 4/3/2/0 and 2 walks. All 54 chunks Metal vs
+13 before. Still 3,574,088 bytes over at peak. Identity
+trace found the same 7,380,000 byte texture charged twice
+at completion. bbe47785 transfers the working grant into
+resident memory under one lock. Five sampled and exact
+peak checks green, no overdraft or refusal. See
+~/PaintWork/dec28-hsv/peak-trace-prepared/TRANSFER-ASSESSMENT.md
+and REGRESSION-DESIGN.md. No device speed verdict.
+
+**Unfinished combined verification.** ee296af8 run 115543
+stopped in UI 11 at Cut Undo after 2,363 passes and three
+skips. Right picture, no finished frame within 400s, app
+still responsive. 153939 isolated passed. 171541 live and
+finished both passed but another frame was in flight.
+180820 matched the exact finished Cut. 184224 matched
+Undo during the same active Cut, cancelled and restored it.
+The other arms missed their entry premise. No product fix
+for Undo, keep the original red and capture any repeat.
+See ~/PaintWork/dec26-combined/NOTES.md, FINAL-INCOMPLETE.md
+and original traces. 155114 separately reached the remaining
+88. 81 passed including Hide and five Playchecks, six opt-in
+skips, one HSV red. Multiply and effect-off pictures right
+but not settled in Hide windows. No combined credit.
+HSV on old combined app exceeded 1,165 twice, also in isolate
+170030. 1,193.1/1,192.4 peaks, first clear at 37.6 s. Matched
+diagnostic found peak during live preview, then six frames
+33.79s composing, final at +39.381s from commit. Prior product
+bc27a535 also red +37.185s. See HSV-MATCHED-REPORT.md.
+11c76d81, 9856645b and ee296af8 have identical app trees.
 Current test-only revisions include 43b8769d Cut, 516b1658
 and f20783e1 recording and cfc96356 / ee296af8 slider.
 051941 stopped on Settings. Added three calls, corrected

@@ -444,6 +444,13 @@ The passing counts below do not measure feature completion.
   owner routine, faults and all changed callers. If this
   becomes the candidate, recompute the combined selection.
   The extra six tests bring static count to 7,339 here.
+  bbe47785 real owner memory test. App high 1,141.7 MiB in
+  Fill and server 332.1 through HSV, in bounds. During HSV
+  highest sampled 872.6 vs 1,105.1 before. No visible change
+  in inspected pictures. Still red after 30 s, first clear
+  read at 35.6 s. Later steps unrun. Verify transfer, strip
+  and drawing faults. Address the actual serial cost without
+  weakening the timing, picture or memory assertions.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
   same 237-test run. Capture the screenshot timeout and the frame-1
   pre-bake failure separately. Inspect the retained results. When pressure

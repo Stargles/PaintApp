@@ -919,6 +919,12 @@ twice at this point. Its original pre-transfer working set
 was independently too large. See dec28-hsv/peak-trace-prepared
 and TRANSFER-ASSESSMENT.md. All 13 vs 54 operations used
 Metal with equal artwork and walks. No timing qualification.
+bbe47785 fixes the transfer as well as fitting strips.
+Benchmark + 202 focused checks green. Real app high during
+the run 1,141.7 MiB at Fill, server 332.1. HSV sampled
+872.6 vs 1,105.1 before. Still hit the 30 s failure before
+Normal and later steps, first clear at +35.6s. Need complete
+Playcheck and timed comparisons.
 MEASURED on both green runs of the Dec 7 fix (PERFORMANCE §42): under HSV, `MetalCompositor:694` (a strip's working
 textures, 94–167 MiB) was granted past the budget `[holds]` 13–14 times a run and `:696` (its readback, 31 MiB) 13–15
 times — asked part-way by an answer already holding its frame, against SCHEDULER.md rule 5 (admit the peak once). The
