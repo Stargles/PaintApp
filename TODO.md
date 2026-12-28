@@ -914,6 +914,14 @@ build and the pre-scheduler base, pictures compared).
   Isolated 083451 passed 1/1 on the unchanged binaries. Same
   app, bundle and xctestrun hashes before and after. No clones.
   Preserve the earlier off-screen gesture as the failure.
+  Even the isolated pass first dragged from y22 to -272 using
+  y=-335 before settling at +60. Guard both actual traces,
+  movement and the final valid bounds. FlightRecorder's three
+  cases are additional. Retain all 2,416 and extend to 2,419.
+  Reconcile all four caller classes together and preserve the
+  unchanged 74-ID remainder. Use only a private simulator.
+  516b1658 affects only four test files. Reconcile the class
+  runs and the actual combined plan after the helper change.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -2379,6 +2387,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   refresh. No worker sleep. While Settings is corrected, verify
   the single method first, then all 21 only if it reached the
   exact held stage and passed. Separate the small-board overlay.
+  083906 build passed and actual pressure succeeded on revision
+  2 with 49 held tiles, scratch gone and both already completed
+  base installs deferred. Source 1,747,968→0, 49 writes, 78,224
+  bytes on disk. First zoom sample grey 134 failed RGB <100.
+  Pan, subsequent reads and Undo not reached. Compare the real
+  ink and projection, nearby profiles and whether the target was
+  ready. Preserve the threshold. Use matched pressure and normal
+  pictures at the same pose if needed. No inferred visual fix.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing

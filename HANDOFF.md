@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 36% at 08:34 UTC. AC attached, 80% battery. One build
+Meter 37% at 08:42 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -15,7 +15,10 @@ expected skips, one failure and 74 unrun. Record my actions
 was not found. The test dragged above the screen using a
 Settings frame from the entry animation. Isolated 083451
 passed on the same binaries. Correct the shared test driver
-only. 32e1102a has the next short slot for the held brush proof.
+only. 516b1658 is ready for the Settings test classes.
+On 32e1102a the pressure step now works and frees all source
+bytes, but a first zoom sample was 134 vs <100. See TODO 32,
+~/PaintWork/dec28-brushjoin/complete-20261228T083906.
 See ~/PaintWork/dec26-combined/NOTES.md. No full retry yet.
 
 **Combined.** 030527 on 9856645b ran 2,152 of 2,416. Logic 2,073
@@ -42,7 +45,7 @@ applied. Full 49-cell revision present, scratch gone. 051352
 on b69cfdd5 removed the artificial vector delay, then the real
 layer picture arrived and retired the held source before
 pressure. The test-only hold in 32e1102a is after completion.
-Run the single case and then all 21. The small startup diagnostic
+The next test is the zoom failure above. The startup diagnostic
 is separate. No 8193 or larger editor run until reviewed.
 See ~/PaintWork/dec28-brushjoin and TODO 32. No changes to
 the candidate based on this experiment.
