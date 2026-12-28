@@ -106,7 +106,9 @@ commits and retry when credentials are back, without repeated prompts.
 
 - TODO 20. Four tap screenshots correct. Manual and automatic records
   lack the delivered picture. Both temporary setups stopped before
-  sampling. Try the paper-colour version at
+  sampling. Use paper-ee296af8 for the current shared file
+  reader. This verifies stable recording, not an incoming-mask
+  gap. Preserve the original patch for the older source at
   ~/PaintWork/dec26-layertrace/fidelity/paper. Preserve automatic privacy.
 - TODO 192. 9856645b Release restored 7/7. All six pictures and counts
   match. Sixth-row memory differed, 1 vs 2 MiB masks and 186 vs 185

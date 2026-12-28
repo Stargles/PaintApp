@@ -214,6 +214,20 @@ The passing counts below do not measure feature completion.
   Uses the real paper swatch, E7F1E3, a second screen sample
   outside the ink, and unchanged opaque crossing demands. Offline
   only. No capture claim until normal, wrong and restored agree.
+  Before this check use the corrected Settings gesture on
+  ee296af8. The app matches 9856645b. Check the old experiment
+  against the changed recording helper. Preserve original
+  pins and prepare an isolated equivalent only if needed.
+  Verify that a visible pending layer can be distinguished
+  from the stored drawing in any later cold integration.
+  This is an experimental recorder proof only. No product
+  changes to the recorder or shipped recording content.
+  The paper probe requires a stable picture. It cannot
+  witness a transient handoff. Use the five-layer actual tap
+  and add retirement of a still-pending middle layer before
+  integrating the cold branch. Reversible test update at
+  ~/PaintWork/dec26-layertrace/fidelity/paper-ee296af8/NOTES.md.
+  Original diagnostics unchanged, no native run yet.
   **Install blocker, Dec 26.** The 5000² five-vector case (3581a91c)
   loses the upper blue stroke once in each run on b91e8012 (1/71, 1/73).
   Layer 3 is selected. Layer 5's thumbnail still shows the stroke, and
