@@ -357,6 +357,16 @@ not finish background work within 40 s but showed the correct picture.
 No thresholds or app changes. Preserve the old logs and verify the
 combined suite. The cause of the original stalls is unconfirmed.
 
+Dec 28, separate settling failure. In 115543 on ee296af8,
+UI 11 reported the visible uncut stroke correctly after Cut.
+After Undo, the 400 s wait for the background frame timed out.
+The test continued to get fresh responses. The bar stayed
+0-1, live stroke, one entry and five rebuilds. Host pressure
+was warning, CPU idle 83% at one late sample, no thermal
+warning. No process stack from the failed method. Separate
+from both Dec 26 accessibility stalls. Isolate, capture the
+work being done and retain the unchanged deadline.
+
 ## Upper blue vector stroke disappears during the five-layer tap test — Dec 26
 
 b91e8012, LayerOrderUITests/testLowerVectorTapWhileUpperStrokeIsStillUnbaked.

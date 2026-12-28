@@ -344,6 +344,13 @@ The passing counts below do not measure feature completion.
   Undo had not settled in 40 s although the right picture was already
   visible. Subsequent Redo settled. No product or timeout changes.
   Keep the original logs. Recheck both in the combined suite.
+  Dec 28 UI 11 on ee296af8, Cut followed by Undo showed
+  prolonged unsettled work. Retain actual first picture,
+  acceptance state and resource accounting independently.
+  Use exact unchanged build, an isolated warm run and earlier
+  traces before attributing a cause. Check cancellation,
+  eviction, memory pressure and any stale pending work.
+  No extended deadline, weaker check or fix without proof.
   **Long waits on the Mac.** The single simulator encountered prolonged
   memory pressure and around 52 min in the two stalled tests. The active
   session resumed after 53 min on a requested 302 s check. Use the native
