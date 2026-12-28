@@ -5,20 +5,21 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 73% at 15:35 UTC. AC attached, 80% battery. One build
+Meter 73% at 15:40 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
 tmp/dec26-combined ee296af8. No app change from 9856645b.
-Run 115543 holds the only native slot for 2,455 checks,
-nine expected opt-in skips. Never launch concurrently.
-Through UI 10, 2,342 passed, three skips. Cut, recorder,
-brush, near tie and 14-item Share passed. UI 11 failed in
-StrokeUndoSceneUITests at 15:34 UTC. Uncut ink correct,
-then Cut Undo did not settle in 400 seconds. Continued AX
-responses, pressure warning. Separate from Dec 26 failures.
-Complete reconciliation, stop, preserve the builds, check
-host capacity and isolate the exact method. No new full run.
+Run 115543 ended at UI 11. See FINAL-INCOMPLETE.md in
+the run directory under ~/PaintWork/dec26-combined. 2,363
+passed, three expected skips, one failure and 88 unrun.
+The uncut stroke was correct. After Cut Undo, the toast
+appeared and ink vanished. The background frame did not settle
+within 400s. The app kept answering. Video stopped after Undo,
+before the wait, and pressure was elevated. The next Undo/Redo
+test passed. 81 UI methods, one Hide and six Playcheck remain.
+Warm 153939 has the only slot, same binary and one method.
+Do not reuse result counts from an incomplete run.
 Preserve prior build after cleanup rejection, see TODO.
 Current test-only revisions include 43b8769d Cut, 516b1658
 and f20783e1 recording and cfc96356 / ee296af8 slider.
