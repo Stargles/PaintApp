@@ -722,6 +722,13 @@ build and the pre-scheduler base, pictures compared).
   another cold batch. Make the temporary runner refuse a missing,
   wrong or unstaged fixture or a non-owned target, prove the guard
   and check clean single-hold class coverage on the next full run.
+  015554 ended after UI 02 with 24 passed, one failed. The screen
+  showed the stock photo of flowers in both selections instead of
+  the required 40×200 vertical fixture. Same test and staging helper
+  as installed code. The other 23 earlier cases passed. No UI 03
+  launch. ~/PaintWork/dec26-combined/FIXTURES.md confirms this
+  is the only external fixture for the 2,416 scheduled cases. Both
+  image exports come later. The official suite excludes all three.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -2061,7 +2068,10 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   tests on 227d5dac. The original two pins still work. All three
   variants produce the same 226-line overlay. Each applied and
   reversed exactly in isolation with 1,247 untouched files. See
-  ~/PaintWork/dec27-liftcontrol/NOTES.md. No gesture run yet.
+  ~/PaintWork/dec27-liftcontrol/NOTES.md. Dec 28, use the next
+  short native slot while the combined simulator setup is being
+  corrected. Remove and verify the temporary gesture overlay
+  before adding any after-lift test. No product edits.
   **Current-size brush check, Dec 27.** On tmp/dec26-liveboard
   0ac02cc7 isolates the first edit on a 64² surface after a spill,
   at zero and offset positions. Proposed 38afbdd7 removes the second

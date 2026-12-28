@@ -5,14 +5,15 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 5% at 01:56 UTC, Mac 80% on battery. One build or test at a
+Meter 7% at 02:39 UTC, Mac 68% on battery. One build or test at a
 time, occasional queue tables, clean throughout. Release controls
-passed 7/7. Combined 013651 stopped after 2,073 passes and two
-expected skips when pressure reached 2. No UI started. Fresh
-20261228T015554 run on 9856645b with boundary recovery active.
-Logic 2,073 passes plus two expected skips. UI 01 started 02:11.
-Check ~/PaintWork/dec26-combined before resuming. Do not disturb
-the tree or start a second native job. Reconcile all 2,416 IDs.
+passed 7/7. Combined 013651 stopped after logic on pressure.
+015554 passed logic with two optional skips and UI 01 (23/23).
+UI 02 had 24/25. The temporary runner omitted the vertical photo
+required by BrushMenu, and the simulator selected stock flowers.
+Keep original evidence. See ~/PaintWork/dec26-combined/NOTES.md
+and FIXTURES.md. Correct the private simulator setup. Take the
+16K pen-lift slot before restarting the combined 2,416 tests.
 Keep both old-code comparisons open. The 16K pen-lift and
 manual layer probes have runnable briefs. See TODO 32 and 20.
 Latest confirmed origin/main 62de2409. Only records changed on local main
