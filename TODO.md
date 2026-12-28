@@ -992,6 +992,14 @@ build and the pre-scheduler base, pictures compared).
   health guard at boot. Regenerate all 2,419 for the six topics
   on f20783e1, verify the original 74, no partial credit.
   Recheck pressure after the narrow and old stroke probes.
+  f20783e1 preflight green. App, project and tools match
+  9856645b. Five changed UI test files. 2,075 logic and
+  337 UI in 13 groups, one Hide and six Playcheck. Three
+  expected skips, all 74 unrun included. Device test and 14
+  benchmarks separate. UI lints clean. 1,868 unique project
+  IDs. 67 pressure fixtures, 25 staging and 15 asset checks
+  passed. Same existing boundary guard. 1.2 GiB of obsolete
+  build products removed after preserving the proofs.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -1843,6 +1851,32 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   ready at 253ec491 patch digest on 32e1102a. Run alone
   after the four recording classes and after capacity recovers.
   Old presenter only after that check succeeds.
+  095256 on 32e1102a passed 1/1. Before layout event 9 asked
+  4,194,304 bytes. 10 showed zero grants, pictures and layers.
+  11–12 refused before the peak. 16–21 later granted a safe
+  small draw. The pair and bake finished before the first real
+  layout at 31. The screenshot shows continuous blue ink.
+  **Cold startup, experiment only.** Before implementation add
+  a failing regression on blank and drawn 1024² documents. Use
+  real first layout, first visible ink and the first edit with
+  Undo. Detect any ordinary pair, bake or whole native pass
+  before a positive current window and the current document.
+  Capture event order without changing scheduling. Use existing
+  guards and a deterministic independent check against captured
+  traces. A red should identify the early work, not a timeout.
+  Then on a separate experimental checkout admit cold work only
+  after the real view bounds, camera, scale and document match.
+  Resume the current reconcile on first layout without relying
+  on a later SwiftUI call. Bind the current baker and viewport
+  before starting work. Eligible covers must be classified
+  before refreshing newly bound hosts. Avoid extra schedules,
+  main-thread waits, stale document results and dropped touches.
+  Retain actual first image, zoom, pan, Undo, reopen and render
+  resolution behavior and the old export and background paths.
+  Keep post-layout choices for ordinary documents. Show first vs
+  baseline pictures and counts and exercise invalidations and
+  mutations. No large editor check without broader hard bounds
+  and no public limit, appearance or release candidate changes.
   **Repeated edits, Dec 27.** On the 48cab21a editor base, exercise
   several edits, reopen the cached picture and force eviction within a
   small test directory. Compare files actually left on disk with the
