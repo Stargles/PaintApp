@@ -5,7 +5,7 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 42% at 09:12 UTC. AC attached, 80% battery. One build
+Meter 43% at 09:17 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
@@ -21,6 +21,8 @@ case. See TODO. FlightRecorder adds three IDs, now 2,419.
 The 12-item list scrolled past the newest Share button.
 091226 isolated one recording passed. Recorder has the lane
 to verify the bounded scroll on all four classes now.
+Run 091745 on f20783e1. All 92 earlier static faults and
+67 recorder checks caught. See TODO before a combined run.
 The brush A/B is complete. Two first-zoom samples failed
 identically under both ordinary and forced pressure. Exact
 pan and Undo looked correct. First zoom is visibly blockier

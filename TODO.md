@@ -71,6 +71,8 @@ next tested iPad release and full feature completion. Current rough
 estimates by effort are 75% of the five, 55% toward the next install,
 35% toward usable 16K and 35% of the full remaining roadmap.
 These overlap. Track verification counts separately.
+09:16 UTC, still roughly 35–40% of the remaining roadmap.
+The passing counts below do not measure feature completion.
 
 **Open work from the Dec 23 handoff, in integration order**
 
@@ -953,6 +955,12 @@ build and the pre-scheduler base, pictures compared).
   091226 isolated second method passed 1/1 on unchanged 516b1658.
   One visible row showed the correct Share and two strokes.
   Complete the original 21 with the long list before restarting.
+  091745 began on f20783e1. The four test files are the only
+  changes since 43b8769d. 71 inventory files match and the
+  regenerated plan keeps all 2,419. All 92 earlier static faults
+  and 67 recorder or Share cases rejected (sets can overlap).
+  Trial integration with a37e8e1b is clean. 83 files other than
+  records, preserving the exact app from 9856645b. No merge yet.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
