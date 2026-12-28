@@ -37,6 +37,10 @@ before that reset, then checkpoint and stop. The ordinary weekly meter is a diff
 about 90–100 GB free at his last check and 78 GiB free here at the start. Measure what is
 reclaimed. Keep the installed build, comparisons, user material and evidence for unfinished
 work. Serialize builds and tests together. Overlapping them has made minutes take hours.
+Dec 28, check the older PaintWork build folders for material that can be safely
+reclaimed after earlier sessions. Limit to disposable build products. Preserve
+all evidence, active work, installed and comparison builds, tools, user content
+and current results. Review actual ownership before deleting anything.
 
 **Dec 26 morning, Kevin.** Keep the progress table frank about the distance to all
 features working, regressions checked, and a verified build on the iPad. Distinguish
@@ -543,6 +547,12 @@ the next install from the whole roadmap. New report 196 is a pre-install check.
   evidence of what the second install did and the first uncovered
   picture. No fabricated state or failure inferred from call order.
   Keep the guard. See ~/PaintWork/dec27-focus/CURRENT.md.
+  Dec 28. Prepare a small reversible test for that immediate tap
+  on the candidate. Require a real graded pair, no temporary
+  picture covering the old host, the existing visible side-view
+  checks and the actual order of content assignment and exposure.
+  If the actual path cannot be reached, record why. No extra
+  product branch or repeated blank-host check.
   See ~/PaintWork/dec23-a5/MUTATION_MAP.md. Repeat shared
   checks if sharp zoom joins later.
 
