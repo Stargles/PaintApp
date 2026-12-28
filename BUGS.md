@@ -5,13 +5,13 @@ holds the old text. **(status unverified)** = no fix was found, but the entry ha
 Each entry: symptom, evidence, cause if known, next step. The last section keeps stubs of closed entries that source
 comments still cite.
 
-## Disk accounting during concurrent tile retirement — Dec 28, unverified
+## Live cut and To Cross previews failed a combined check — Dec 28
 
-A source review suggests that clearing a store between detaching
-one tile and releasing its disk charge could subtract the same
-bytes twice. Check reachability through actual store owners and
-force the ordering under the real locks before deciding on any
-change. No observed data loss or customer report. See TODO 32.
+9856645b in 030527, UI 03. CuttingModesUITests /
+testCutAndToCrossBothPreviewLiveWithDifferentCommitTiming.
+Confirm which picture or action failed and rerun it alone on
+the same binary. The Dec 21 incident does not establish a cause
+here. See TODO combined checks.
 
 ## A refused brush cell blanks the stroke until refresh — Dec 28
 

@@ -758,6 +758,15 @@ build and the pre-scheduler base, pictures compared).
   tip were confirmed. Two matching tall strokes and both custom
   tips shown. 2,123 of 2,416 accounted for, two expected skips.
   UI 03 from 03:48:19 UTC. No change to the app or the tests.
+  UI 03 red in CuttingModesUITests /
+  testCutAndToCrossBothPreviewLiveWithDifferentCommitTiming.
+  Preserve the exact failure and compare it with the Dec 21
+  incident. Inspect the actual drawn state and the assertion,
+  rerun the single method on an unchanged warm build in isolation
+  per TESTING.md. Do not infer pressure or a product cause from
+  the old failure or loosen the check. No UI 04 until triaged.
+  Plan remaining diagnostics to avoid repeating the same long
+  setup without evidence. A partial run is not a complete pass.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -2119,6 +2128,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   locks. If reachable, prepare an independent deterministic test
   forcing that ordering. Keep the current 21 cases intact. No
   speculative product or policy changes.
+  Actual RasterResidency owns a private store. No production
+  raster owner calls removeAll during retirement. The proposed
+  interleaving is unreachable. Keep the same-key replacement and
+  shutdown controls. See ~/PaintWork/dec28-brushjoin/
+  retire-clear-audit.md. No additional test or product edit.
   **Actual Pencil lift after a refusal, Dec 27.** On the test branch
   tmp/dec26-scratch, find a bounded way to trigger and observe a
   genuine allocation refusal partway through a real editor stroke.

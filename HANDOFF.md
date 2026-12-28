@@ -22,14 +22,15 @@ tmp/dec28-lift has a candidate and eight initial checks to run.
 tmp/dec28-held db9a7baf adds held tile ownership and off-main
 reads and cleanup. Started at 4681c937, identical to 227d5dac
 except three records. Both fixes now in tmp/dec28-brushjoin
-df52ee12. Its NOTES has the initial 21 cases. See TODO 32 for
-the separate unverified disk accounting question.
+df52ee12. Its NOTES has the initial 21 cases. Store ownership
+excluded the suspected concurrent clear. See TODO 32.
 No native verification yet for either brush change.
 Fresh 030527 on 9856645b has the only native slot. See
 ~/PaintWork/dec26-combined/NOTES.md before any restart. 2,416
 checks in one hold. Logic 2,073 passed, two expected skips.
 UI 01 passed 23/23 and UI 02 passed 25/25, both tall imported
-marks confirmed. UI 03 from 03:48 UTC.
+marks confirmed. UI 03 from 03:48 UTC. CuttingModes failed.
+Inspect evidence and isolate on the unchanged build first.
 Keep both old-code comparisons open. For the manual layer
 recording experiment see TODO 20 and fidelity/paper.
 Latest confirmed origin/main 62de2409. Only records changed on local main
