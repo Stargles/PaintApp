@@ -78,6 +78,11 @@ next tested iPad release and full feature completion. Current rough
 estimates by effort are 75% of the five, 55% toward the next install,
 35% toward usable 16K and 35% of the full remaining roadmap.
 These overlap. Track verification counts separately.
+Housekeeping during the serial run. Fold repeated historical
+receipts into current tasks per the instructions below. Preserve
+every open request, owner ruling, evidence pointer and gate.
+Keep detailed results in HANDOFF and git history. No project,
+test, schedule or release change.
 09:16 UTC, still roughly 35–40% of the remaining roadmap.
 The passing counts below do not measure feature completion.
 
