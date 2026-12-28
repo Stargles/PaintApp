@@ -25,6 +25,9 @@ focused checks going while safe. Check external power before
 starting the next multi-hour run. No system power changes.
 Battery reached 34%, Kevin notified. 36 W returned, 36%
 and charging at 17:14 UTC. Resume serial verification.
+Checkpointed before the cutoff. Shared meter 99% at 22:02
+UTC Dec 28. Mac at 80% on external power, about 62 GiB free.
+No new long run. See the live preview and tile checks below.
 
 **Dec 26, Kevin resumed the handoff.** Continue the five Dec 23 branches, check the two iPad
 reports in 20 and 32 against the installed build and the current work, and give occasional
