@@ -18,13 +18,16 @@ Previous 051941 on 43b8769d stopped in UI 10. 2,338 passed,
 three expected skips, one failure and 74 unrun. Include all plus
 FlightRecorder's three tests in a fresh 2,419, same app as
 9856645b. Do not combine partial runs. Fresh plan green.
-Run 100425 started Dec 28 on f20783e1, sole native slot,
-2,419 from scratch. See ~/PaintWork/dec26-combined/NOTES.md
-and that run directory for the last complete group. No other
-native work. Reconcile actual IDs before integration.
-Logic complete 2,073 passed, two expected skips. UI 01 in
-progress on original hold after the owned idle restart.
-16K 095656 old presenter control 1/1 with first zoom 15/10
+Run 100425 on f20783e1 stopped. Reconcile against the
+run directory in ~/PaintWork/dec26-combined.
+Logic complete 2,073 passed, two expected skips. UI 01 passed
+23/23. Stopped before UI 02 when the photo staging step saw
+2.3% CPU idle after the outer boundary passed at 86.61%.
+Staging booted the shut down simulator. No import or UI 02
+started. Check bounded fresh boot handling before staging.
+Use the interval for the small startup checks only.
+16K 095656 old presenter control 1/1 on the 5000² single
+frame with a 2048×1580 viewport. First zoom 15/10
 versus new 134/119, same transform. Preserve available detail
 while respecting the Dec 6 soft-then-sharp rule for missing
 tiles. See TODO 32. The jagged first stroke is a visible change

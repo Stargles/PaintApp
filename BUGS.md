@@ -30,8 +30,9 @@ larger editor launch. See TODO 32 and editor-16k-audit.md.
 
 ## Temporary blocky edges when zooming a held stroke — Dec 28
 
-Experimental 32e1102a after lifting, before the normal layer
-picture is accepted. Two first-zoom probes registered 134 and
+Experimental 32e1102a on a 5000² drawing after lifting.
+The screen region is 2048×1580 pixels. Before the normal layer
+picture arrived two first-zoom probes registered 134 and
 119 instead of below 100. Pressure and resident frames matched
 exactly. Once sharp detail arrived these became 15 and 10.
 Compared under the same hold. On 227d5dac both probes were

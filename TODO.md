@@ -696,6 +696,14 @@ build and the pre-scheduler base, pictures compared).
   Verify the first filename, two strokes and the real stack. Keep
   the six quick strokes and 19 raster tile checks. Earlier evidence
   is in git 1a062401 and ~/PaintWork/dec26-combined/NOTES.md.
+  100425 stopped before UI 02. The photo setup independently
+  sampled low CPU idle immediately after a healthy boundary.
+  Check every equivalent pre-action sample in the temporary
+  runner. Apply the bounded idle recovery consistently before
+  any work starts, including the photo step. Prove it refuses
+  actual activity, invalid state or persistent overload. Never
+  replay a partially completed import or active test. Keep
+  full serial coverage and official release scripts intact.
   At d96cd88c a tree-only integration check from 91f6169c retained
   the candidate exactly in every file outside the four project
   records, and every record exactly from main. 79 files differ from
@@ -1573,6 +1581,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   baseline pictures and counts and exercise invalidations and
   mutations. No large editor check without broader hard bounds
   and no public limit, appearance or release candidate changes.
+  Next available slot after 100425. Run 9a30184e red pair
+  on the clean pinned checkout. Then the focused 15 on
+  f67c3750 only if both failures are the intended ordering.
+  Use the original branch again afterwards. Stop on a
+  different first failure or a build issue. No broader pass
+  until the focused evidence is reviewed.
   Use tmp/dec28-startup from origin/main advanced to 4681c937.
   Same code and tests as 227d5dac without the experimental brush.
   Cold entry code matched the measured path. The captured
@@ -2298,7 +2312,9 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Dec 6 Q2 in docs/VIEWPORT_RENDER.md allows a slightly soft
   picture immediately while genuinely unavailable detail loads.
   Q3 covers invisible differences at distant zoom. Preserve
-  detail already available on the ordinary 2048² drawing. Do
+  detail already available on the 5000² drawing. Its physical
+  viewport was 2048×1580. Keep these measurements separate
+  from the smaller moving-stroke refusal and other sizes. Do
   not generalize a fixture threshold into a requirement to
   wait, block touch or retain the whole drawing.
   Compare a bounded way to reuse sharp visible pixels before
