@@ -5,13 +5,17 @@
 Kevin resumed on Dec 27 at 8:20 pm Eastern after the previous
 reset. Work until the next actual reset, estimated Dec 28 around
 7 pm Eastern (00:00 UTC Dec 29), then checkpoint and stop.
-Meter 59% at 11:55 UTC. AC attached, 80% battery. One build
+Meter 62% at 12:40 UTC. AC attached, 80% battery. One build
 or test at a time, occasional queue tables, clean throughout.
 
 **Active.** See TODO and the current NOTES before running anything.
 tmp/dec26-combined ee296af8. No app change from 9856645b.
 Run 115543 holds the only native slot for 2,455 checks,
 nine expected opt-in skips. Never launch concurrently.
+Through UI 02, 2,121 passed and two expected skips. Near-tie
+actual .5005889, both pictures correct. Brush asset was the
+intended 40×200 and both imports made the upright mark.
+UI 03 running. Check reconciliation in the actual run folder.
 Preserve prior build after cleanup rejection, see TODO.
 Current test-only revisions include 43b8769d Cut, 516b1658
 and f20783e1 recording and cfc96356 / ee296af8 slider.
