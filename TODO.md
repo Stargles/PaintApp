@@ -1637,6 +1637,22 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   and complete the covering set. Then run the small allocation
   checks and the supported-size gallery comparison in order.
   No scope to change the public size limit yet.
+  Plan eventual integration against ee296af8 separately.
+  A read-only tree comparison found conflicts in FrameBaker,
+  RasterLayerTexture and both corresponding test files.
+  Compare the actual intent of fixes and the automatically
+  combined CanvasView path. Identify duplicate or missing
+  work and tests for Hide, brush origin, layer order and
+  post-layout drawing. No edits to tested branches, no
+  merging of experimental features into the release.
+  **Half resolution after reopening, Dec 28.** In the additional
+  comparison the blue edge crossed a sampling threshold three pixels earlier
+  than before closing on c1728b66. Check the displayed level,
+  selection, crop, camera and displayed vs saved revision.
+  Compare the original opening path and the corrected one on
+  the same saved project. Check early and final images before
+  inferring a regression. Keep the full-size match and every
+  prior assertion. No product change without a matched failure.
   Use tmp/dec28-startup from origin/main advanced to 4681c937.
   Same code and tests as 227d5dac without the experimental brush.
   Cold entry code matched the measured path. The captured

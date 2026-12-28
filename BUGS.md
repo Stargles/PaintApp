@@ -31,6 +31,16 @@ check failed for recorder.share in the adjacent manual recording
 test. Retain that red and verify all four classes after correction.
 See the 051941 footage. No app failure established.
 
+## Blue stroke fringe at half resolution after reopening — Dec 28
+
+Experimental cold startup c1728b66, additional crop outside
+existing assertions. At the same traced pose 3,747 of 715,000
+pixels changed at the fringe. One three-pixel sampling step
+shifted across the blue threshold, maximum RGB difference 16.
+This does not establish lost ink. The ordinary eight
+full-size old and new picture crops matched exactly. Compare
+against a matched earlier half-size control. See TODO 32.
+
 ## Before editor layout the app allocates whole images — Dec 28
 
 Experimental 32e1102a. Two private 1024² editor opens chose

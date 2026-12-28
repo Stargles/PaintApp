@@ -19,7 +19,9 @@ verified newest filename, 12 entries, two strokes and stack.
 Fresh boot guard now covers it. 105011 logic 2,073 plus two
 expected skips, UI 01 22/23. Precise near-tie slider stopped
 at visible 52%, same travel repeated 17 times. Isolated pass.
-Verify the actual case, deterministic driver checks and staged
+Actual near-tie passed at .498 with 5 unique attempts.
+Four pictures correct. All nine deliberate faults caught.
+Verify staged
 strict-text caller using only the synthetic 75365af5 project.
 Then full 2,455 including all 2,419 plus four classes, 36 IDs,
 six staged-only. Full release selector 724 selected of 727 UI.
@@ -41,6 +43,11 @@ checks, both original failures confirmed, then 15/15 on
 provenance-green-20261228T113451. Reopened the saved 1024²
 at half resolution, new drawing session, window before work,
 correct first marks and Undo. No larger launch yet.
+All eight old/new paper crops matched on 975,000 pixels each.
+At half size before/after reopening 3,747 of 715,000 pixels changed
+on the blue fringe. Maximum delta 16, one sampled threshold step.
+See ~/PaintWork/dec28-startup/half-reopen-audit.md for matched
+old and current controls. No attribution until run.
 Mutations and 159 covering tests remain. Safety probe ready
 in reopen-5000-allocation-guard.md. No large run. See
 ~/PaintWork/dec28-startup/NOTES.md.
@@ -48,7 +55,7 @@ See ~/PaintWork/dec28-brushjoin/NOTES.md. Review actual
 display tile costs per held-sharpness-design.md before edits.
 --held-sharp two-case diagnostic ready on 32e1102a. Fourteen
 offline controls passed, actual tile count unknown. Next
-the 5000² real saved project check is ready to run after the
+verify the saved 5000² project on both sizes after the
 small controls. See ~/PaintWork/dec28-startup/reopen-5000-proof.md.
 No project transfer yet. Check the preallocation audit first.
 
