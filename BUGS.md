@@ -223,6 +223,16 @@ Scroll ends at 100% in both orientations. Landscape Create starts
 at 306.5 pt and keyboard at 215, portrait at 598.5 and 432. Cancel
 also overlaps the portrait title. See 2aa59614:NOTES.md and 2d0dcb6d.
 
+Dec 29. The unchanged 2aa59614 control reproduced both blocked
+Create taps with a real number pad. The disposable A layout
+accepted the tap from landscape, both fields 5000. The resulting
+editor's Settings button was at y −78 and could not be tapped.
+The image also had a system banner. The preset label peeks out
+behind the raised button. Keep the Settings failure separate
+from keyboard reachability. Compare the other dismissal route
+and an independent gallery entry before attributing the offset.
+See dec27-picker/views/proof-A-20261229012640/landscape.
+
 ## Long diagonal Redo misses its first sample — Dec 27
 
 057056a7 on tmp/dec26-scratch. In the 1080×810 iPad 9 simulator the

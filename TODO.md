@@ -2367,6 +2367,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   ~/PaintWork/dec27-picker/views/proof-base-20261229011530.
   No additional failures. Simulators deleted. Next compare
   A then B and keep all evidence separate.
+  A opened the editor from the docked keyboard in landscape.
+  Settings was above the screen at y −78. No size verdict.
+  A system banner was present. The Presets label was clipped.
+  Compare B and gallery entry. Confirm on the unchanged
+  editor and both orientations before attributing the offset.
+  Preserve the original images. If a banner covers the
+  comparison, collect a fresh unobscured image on that
+  unchanged build with no simulator preference changes.
   Independently check opening a real document from the gallery on
   the smaller display. Can the test iPad create, save and close a
   normal 5000² fixture that the phone can open through the app's
