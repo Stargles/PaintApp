@@ -39,8 +39,9 @@ one swipe to Create. Both patches reversed. Temporary checkout,
 build and simulators gone. Kevin saw matched screenshots and
 was asked for an interaction choice. See TODO 32. Keep
 tmp/dec27-picker untouched. See dec27-picker/views/NOTES.md.
-Next a single passive boot observation for the six-frame
-delay, then the prepared TODO 192 trace on 9856645b. No
+Passive startup observation 015439 had ten healthy samples,
+no swapouts. Next one guarded use of the compiled six-frame
+check with its own preflight. Then TODO 192 on 9856645b. No
 project transfer on the startup branch before the safety checks.
 One build or test at a time.
 
@@ -61,8 +62,8 @@ Final 205935 still stopped at 2/2/2/2/1 pressure. One
 healthy sample, two required. No measurement, no simulator
 left. All hashes and the clean bbe47785 tree verified.
 After reset 234421 still 2/2/2/2/2, no tests. Verified
-binary and source hashes, private simulator removed. Next
-investigate the startup pressure separately before reusing
+binary and source hashes, private simulator removed. Initial
+pressure normal again on a bare boot. Keep all gates on
 `~/PaintWork/dec28-hsv/run-hsv-tile-probe-reuse.sh`.
 See ~/PaintWork/dec28-hsv/hsv-tile-probe-prepared for the
 exact partial and whole-file checks. Keep builds 115543,

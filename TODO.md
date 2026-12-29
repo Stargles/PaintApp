@@ -532,6 +532,15 @@ The passing counts below do not measure feature completion.
   recovery. No drawing, test, service changes, reuse of the
   simulator or credit toward the actual warmup. Stop on a
   critical warning. Check when two good samples first occur.
+  Dec 29 01:58 UTC. On startup-only-20261229015439,
+  first two healthy at +15 and +33 seconds after boot.
+  All ten samples pressure 1, CPU idle 21–90%, memory
+  39–51%, no swapouts. No test launched. The startup
+  warning did not recur. Private device removed. On that
+  new evidence allow one guarded use of the verified 204048
+  binaries with the unchanged runner. Require its own
+  warmup, small check and pictures before the 5000² case.
+  No retry on refusal. Retain pressure and timing thresholds.
   Measurement only. No product or grade validity changes,
   no bounding effects without the required device evidence.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
