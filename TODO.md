@@ -2359,6 +2359,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   under ~/PaintWork. Confirm the original on SE 3 in both
   orientations before either independent view. No editor or
   release changes. Keep both prototypes out of the candidate.
+  01:25 UTC, reproduced on both fresh SE 3 devices. Both
+  Height and Width 5000. Create unreachable at y 306.5
+  landscape and 598.5 portrait. All four screenshots show
+  the number pad covering it even after the outside label
+  tap. Portrait Cancel overlaps the title. See
+  ~/PaintWork/dec27-picker/views/proof-base-20261229011530.
+  No additional failures. Simulators deleted. Next compare
+  A then B and keep all evidence separate.
   Independently check opening a real document from the gallery on
   the smaller display. Can the test iPad create, save and close a
   normal 5000² fixture that the phone can open through the app's

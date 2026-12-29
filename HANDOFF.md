@@ -29,9 +29,12 @@ and caught the deliberate reversal on isolated ee296af8.
 Allocation guard stopped at compile on c1728b66. Temporary
 diagnostic only. See TODO 32 and allocation-small-build-
 20261229T011335.log. Source restored. No larger editor yet.
-Next render both Canvas Size keyboard choices on a clean
-disposable copy of 2aa59614. Run the original first in
-both phone orientations. See dec27-picker/views/NOTES.md.
+The original size picker failed both SE 3 controls. See
+dec27-picker/views/proof-base-20261229011530. Next A then B
+on the disposable PaintApp-dec29-pickerview at 2aa59614,
+reversing each before the next. Both orientations on SE 3,
+then all four methods on iPad 9. Keep the source unchanged
+on tmp/dec27-picker. See dec27-picker/views/NOTES.md.
 One build or test at a time.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
