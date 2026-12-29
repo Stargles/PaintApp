@@ -2404,6 +2404,19 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   dec27-picker/views/proof-A-20261229012640/phone-class.
   Reversed A and verified pristine 2aa59614. Compare B
   in those same four runs. No layout choice yet.
+  Both iPad refusal checks used 6001 and the warning said
+  6000. Corrected HANDOFF. The public picker limit depends
+  on device memory. 6000 is the iPad 9 reference, per
+  VIEWPORT_RENDER, CanvasGeometryLogicTests and PERFORMANCE.
+  Identical limit declarations on e84295da, main, 2aa59614,
+  bbe47785 and c1728b66. The 5000² editor tests have a
+  separate ceiling. No change to limits or larger launch.
+  B portrait verified 5000². B both orientations required
+  Done, one scroll, then Create. Settings still at −78
+  landscape, but scrolling exposed the 720 × 1280 preset.
+  B iPad 9 all four passed, Done then Create, no scroll
+  needed and again no software pad. Check the same phone
+  class as A before reversing. Preserve the comparison.
   Independently check opening a real document from the gallery on
   the smaller display. Can the test iPad create, save and close a
   normal 5000² fixture that the phone can open through the app's

@@ -34,7 +34,10 @@ portrait and iPad 9 4/4 with the typed size verified. No
 software pad visible on iPad. SE 3 landscape 2/4. The toolbar
 is offscreen with and without a banner. See TODO 32 and BUGS.
 Reversed A on disposable PaintApp-dec29-pickerview at 2aa59614.
-Next B in both SE 3 orientations, iPad 9 and full phone class.
+B portrait confirmed 5000², iPad 9 passed 4/4. Landscape phone
+still missing Settings after Done, one swipe and Create. See
+dec27-picker/views/proof-B-20261229014058. Finish the B phone
+class and reverse the overlay. Preserve actual comparison images.
 Keep tmp/dec27-picker untouched. See dec27-picker/views/NOTES.md.
 Follow with a single passive boot observation for the six-frame
 delay, then the prepared TODO 192 trace on 9856645b. No
@@ -178,7 +181,9 @@ restored binary verified, 4/4 passed. Cut updated nine times,
 To Cross three. No credit from an incomplete run.
 See ~/PaintWork/dec26-combined/NOTES.md before restarting.
 
-**16K.** Keep the public max at 5000. tmp/dec28-brushjoin 9c90cc96
+**16K.** Keep the device-derived public limit unchanged. The
+iPad 9 reference is 6000. Keep these editor tests at 5000
+or smaller until the allocation checks pass. tmp/dec28-brushjoin 9c90cc96
 combines 35a71b47 and e88d6720. Exact 21 case list in
 ~/PaintWork/dec28-brushjoin/focused-plan.py. The 043017 run passed
 20/21. The real stroke survived a 30,720-byte refusal, the 36 held
