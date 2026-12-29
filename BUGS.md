@@ -232,6 +232,16 @@ behind the raised button. Keep the Settings failure separate
 from keyboard reachability. Compare the other dismissal route
 and an independent gallery entry before attributing the offset.
 See dec27-picker/views/proof-A-20261229012640/landscape.
+On the fresh phone-class run there was no banner. The same
+Settings position and missing toolbar recurred. The last preset,
+720 × 1280, was absent from the query. Check actual scroll reach
+before calling it missing. Cancel and size refusal passed. The
+landscape refusal picture does not show a legible reason above
+the raised button. Some attachments from the older tests also
+cut off the right edge. Check with a full landscape capture.
+Portrait opened 5000 × 5000 but the editor controls do not all
+fit. iPad 9 landscape verified size and all four tests passed.
+No floating keyboard visible on this iPad simulation.
 
 ## Long diagonal Redo misses its first sample — Dec 27
 

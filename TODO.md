@@ -104,6 +104,11 @@ At 23:45 UTC after the restart no workers remained. Stable
 2,383 MiB of parked swap at idle. Asked Kevin whether to
 allow source-only work with stationary swap and all other
 checks passing. Pending answer. Retain the rule meanwhile.
+Dec 29. The hook passes 24.95 on eight cores because it
+drops decimals. PM native launch now also checks the full
+one-minute reading against three times actual core count
+and refuses missing readings. The separate worker check
+for nonzero swap remains in force.
 
 **Dec 26 morning, Kevin.** Keep the progress table frank about the distance to all
 features working, regressions checked, and a verified build on the iPad. Distinguish
@@ -521,6 +526,12 @@ The passing counts below do not measure feature completion.
   source fingerprints unchanged. Investigate cold-start
   pressure separately before reusing this diagnostic.
   Keep both healthy samples and the original deadlines.
+  Use one passive startup check with a fresh owned iPad 9
+  simulator under the serial lock. Record pressure, free
+  memory, CPU, load and swap through the boot and idle
+  recovery. No drawing, test, service changes, reuse of the
+  simulator or credit toward the actual warmup. Stop on a
+  critical warning. Check when two good samples first occur.
   Measurement only. No product or grade validity changes,
   no bounding effects without the required device evidence.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
@@ -1298,6 +1309,13 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    269 Release, reversing the current pattern. No first differing
    lifetime yet. See ~/PaintWork/dec28-hide-order/NOTES.md for the
    reversible per-frame trace on the same fault patch. Offline only.
+   Dec 29. Run that diagnostic in isolation on disposable
+   9856645b, Debug then Release, using the original seven
+   selectors and order, exact existing roomstale patch and
+   original checks. Preserve the raw traces, both earlier
+   mismatches and any audit refusal. Reverse the trace and
+   fault, prove pristine source and remove temporary builds.
+   No repeat of the unmodified census or release credit.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each
@@ -2375,6 +2393,17 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Preserve the original images. If a banner covers the
   comparison, collect a fresh unobscured image on that
   unchanged build with no simulator preference changes.
+  A portrait verified actual 5000² in Settings. Cancel and
+  title still overlap. Check the cropped toolbar and timeline
+  separately. A iPad 9 four passed including exact 5000²
+  and the Presets tap, but no software pad was visible.
+  A SE 3 landscape full class two of four passed. No banner
+  this time, still no toolbar and Settings y −78. Cannot
+  establish that the last 720 × 1280 preset is missing.
+  Check a real scroll separately. Screenshots in
+  dec27-picker/views/proof-A-20261229012640/phone-class.
+  Reversed A and verified pristine 2aa59614. Compare B
+  in those same four runs. No layout choice yet.
   Independently check opening a real document from the gallery on
   the smaller display. Can the test iPad create, save and close a
   normal 5000² fixture that the phone can open through the app's

@@ -29,14 +29,16 @@ and caught the deliberate reversal on isolated ee296af8.
 Allocation guard stopped at compile on c1728b66. Temporary
 diagnostic only. See TODO 32 and allocation-small-build-
 20261229T011335.log. Source restored. No larger editor yet.
-The original size picker failed both SE 3 controls. See
-dec27-picker/views/proof-base-20261229011530. Next A then B
-on the disposable PaintApp-dec29-pickerview at 2aa59614,
-reversing each before the next. Both orientations on SE 3,
-then all four methods on iPad 9. Keep the source unchanged
-on tmp/dec27-picker. See dec27-picker/views/NOTES.md. A
-opened the editor in landscape but Settings was offscreen
-at y −78. No exact size confirmation in that arm. See BUGS.
+The original size picker failed both SE 3 controls. A passed
+portrait and iPad 9 4/4 with the typed size verified. No
+software pad visible on iPad. SE 3 landscape 2/4. The toolbar
+is offscreen with and without a banner. See TODO 32 and BUGS.
+Reversed A on disposable PaintApp-dec29-pickerview at 2aa59614.
+Next B in both SE 3 orientations, iPad 9 and full phone class.
+Keep tmp/dec27-picker untouched. See dec27-picker/views/NOTES.md.
+Follow with a single passive boot observation for the six-frame
+delay, then the prepared TODO 192 trace on 9856645b. No
+project transfer on the startup branch before the safety checks.
 One build or test at a time.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
