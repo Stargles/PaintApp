@@ -1313,6 +1313,15 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    the small intentional wrist gap. See tmp/dec26-turn c05e9174 and
    ~/PaintWork/dec26-turn/PAIRING.md. Run the four original sketch
    checks before the prepared tracing experiment. No matcher change.
+   Dec 29 00:05 UTC, c05e9174. Four selected and run, no skips.
+   Exact key drawings passed. Geometry failed at 45% with the
+   rear corner 27.01 px from visible ink, limit 10. Both cold
+   editor tests stopped at this corner at 45%. Reviewed all four
+   landscape screenshots, both originals at 0% and the floating
+   edge in both directions at 45%. No later UI samples. See
+   ~/PaintWork/dec26-turn/artist-20261228T235828Z. UI lints
+   passed, private simulator removed, tree clean. Run the
+   standalone pairing audit and retain these reds.
    **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
    positions of the points making the lines, should not be hard to implement. Probably should do this for when both
