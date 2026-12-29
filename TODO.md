@@ -541,6 +541,20 @@ The passing counts below do not measure feature completion.
   binaries with the unchanged runner. Require its own
   warmup, small check and pictures before the 5000² case.
   No retry on refusal. Retain pressure and timing thresholds.
+  015933 got two healthy samples. The 1100 × 700 case
+  passed 1/1 with zero skips. The separate audit refused
+  the first START line, which prints literal expressions
+  for size, phase and keys. 24 real job lines, 4 START and
+  END pairs, 3 previous and 36 PIX lines. The missing
+  values cannot be inferred. No 5000² call. Original,
+  focus and probe binaries unchanged, source clean and
+  simulator removed. See dec28-hsv/hsv-tile-probe-reuse-
+  20261229T015933. Correct only the diagnostic output on
+  the external overlay. Check every labelled field against
+  the existing parser before building. Preserve the red
+  evidence, audit, pressure and time gates. Recheck the
+  small test first. No change to product, assertions or
+  expected results. Keep the original compiled receipt.
   Measurement only. No product or grade validity changes,
   no bounding effects without the required device evidence.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the

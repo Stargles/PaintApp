@@ -39,9 +39,9 @@ one swipe to Create. Both patches reversed. Temporary checkout,
 build and simulators gone. Kevin saw matched screenshots and
 was asked for an interaction choice. See TODO 32. Keep
 tmp/dec27-picker untouched. See dec27-picker/views/NOTES.md.
-Passive startup observation 015439 had ten healthy samples,
-no swapouts. Next one guarded use of the compiled six-frame
-check with its own preflight. Then TODO 192 on 9856645b. No
+Passive startup observation 015439 had ten healthy samples.
+015933 passed the small case but the report had placeholders.
+No larger test. Next TODO 192 on 9856645b. No
 project transfer on the startup branch before the safety checks.
 One build or test at a time.
 
@@ -63,8 +63,11 @@ healthy sample, two required. No measurement, no simulator
 left. All hashes and the clean bbe47785 tree verified.
 After reset 234421 still 2/2/2/2/2, no tests. Verified
 binary and source hashes, private simulator removed. Initial
-pressure normal again on a bare boot. Keep all gates on
-`~/PaintWork/dec28-hsv/run-hsv-tile-probe-reuse.sh`.
+pressure normal again on a bare boot. 015933 small test
+1/1, separate audit stopped at the first START line.
+24 job lines but missing phase, prior and pixel values.
+See TODO. Repair diagnostic only before any fresh run.
+Do not reuse the faulty binary for measurement.
 See ~/PaintWork/dec28-hsv/hsv-tile-probe-prepared for the
 exact partial and whole-file checks. Keep builds 115543,
 190457, 195302 and 204048. Dry integration bbe47785 with
