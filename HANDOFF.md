@@ -46,9 +46,10 @@ No larger HSV test. TODO 192 on 9856645b. Debug reproduced
 See dec28-hide-order/trace-20261229020305. Both restored
 and verified, disposable tree removed. Assign comparison of
 the traces without rerunning (TODO 192).
-Real Release Playcheck green on bbe47785. Now 8,193-row
-export on 227d5dac, dec26-liveboard/square-20261229025217.
-No square without verified pixels and headroom. Next
+Real Release Playcheck green on bbe47785. 8,193-row
+export stopped again on host pressure at 02:59 UTC.
+See dec26-liveboard/square-20261229025217. Source and
+build cleaned. No repeat or full square. Next
 the delayed frame step on 67b0c096. No
 project transfer on the startup branch before the safety checks.
 One build or test at a time.
@@ -241,9 +242,10 @@ Re-fetch before integrating.
   160 reads. Grant grew 1,408 bytes. See ~/PaintWork/dec26-liveboard/wide
   and square. 23:56 UTC on 227d5dac, 8,193 rows started. Host
   memory guard stopped the run, 71 RSS samples, high 281,804,800.
+  Second run, 75 samples, RSS high 280,936,448, same warning.
   No PNG verified. Temporary changes, build and simulator gone.
-  Keep the result, use a fresh evidence folder for any retry.
-  Check the host after simulator startup before retrying. No
+  Keep both results. Review startup and test pressure before
+  considering another exporter run. No
   larger run until all midpoint checks pass.
   Render both keyboard options at ~/PaintWork/dec27-picker/views for
   the SE 3 Create problem. Gallery checks in dec26-smallview/reopen.

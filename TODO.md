@@ -2260,6 +2260,15 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   both prior hashes. New evidence in dec26-liveboard/
   square-20261229025217. Exact four source digests and
   original offline controls matched. Fresh build started.
+  02:59 UTC. Same host memory warning on the 8,193-row
+  case. Baseline footprint 40,356,168 bytes. 75 runner RSS
+  readings up to 280,936,448 bytes, no completed seed or
+  output. Same incomplete result structure, no pixels
+  verified. Both old hashes matched, no remaining build
+  or simulator, 227d5dac restored. Do not repeat this
+  sequence. Review both runs before a new approach. Check
+  the fresh simulator's headroom before the measurement
+  and retain every in-run guard. Full square still blocked.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
