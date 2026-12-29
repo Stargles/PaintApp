@@ -20,9 +20,9 @@ All four film preview risks reproduced on f50d17c2. See
 BUGS and ~/PaintWork/dec26-f6/risk-20261229T000721Z.
 The held stroke measurements are in
 dec28-brushjoin/held-sharp-receipt.QEpVuu/check-paint.txt.
-Next compare the same blue edge before and after reopening
-a 1024² drawing at half resolution on old and new paths.
-Use the two exact hashes in dec28-startup/half-reopen-audit.md.
+The six 1024² old vs new pairs matched. The blue edge
+change on reopening predates the startup work. Next 159
+broader checks on clean c1728b66, see dec28-startup/NOTES.md.
 One build or test at a time.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
@@ -126,8 +126,11 @@ correct first marks and Undo. No larger launch yet.
 All eight old/new paper crops matched on 975,000 pixels each.
 At half size before/after reopening 3,747 of 715,000 pixels changed
 on the blue fringe. Maximum delta 16, one sampled threshold step.
-See ~/PaintWork/dec28-startup/half-reopen-audit.md for matched
-old and current controls. No attribution until run.
+9a30184e and c1728b66 both 1/1. All six corresponding crops
+matched. Same change on both builds, same stroke IDs within
+each, endpoints shift 0.05 and 0.04 when stored. No attribution
+to packing yet. See ~/PaintWork/dec28-startup/
+half-reopen-new-20261229T003216/matched.txt. Restored both.
 Mutations and 159 covering tests remain. Safety probe ready
 in reopen-5000-allocation-guard.md. No large run. See
 ~/PaintWork/dec28-startup/NOTES.md.

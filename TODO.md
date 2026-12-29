@@ -1951,6 +1951,20 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   geometry and brush before comparing across builds. Disclose
   any difference. No transfer, no inference of identical random
   outcomes and no larger drawing on this run.
+  Dec 29 00:37 UTC, both 1/1 passed and six captures per build.
+  See dec28-startup/half-reopen-new-20261229T003216/matched.txt.
+  All six old vs new pairs exact on 715,000 RGB pixels each.
+  Earliest and late captures within every stage exact too.
+  Both builds changed the same 3,747 pixels, max delta 16,
+  comparing 50% before closing to 50% reopened. Within each
+  project the same stroke came back packed, start and end
+  shifted by 0.05 and 0.04 in x and y. The camera and brush
+  matched. No evidence of a new startup regression. Preserve
+  as a separate save precision check, isolate packing before
+  attributing the edge change. No save or drawing change.
+  Next c1728b66 unmodified, 159 broader tests under one lock.
+  Verified all seven class counts on this revision, test plan
+  digest and 159 distinct names. No larger editor fixture.
   Use tmp/dec28-startup from origin/main advanced to 4681c937.
   Same code and tests as 227d5dac without the experimental brush.
   Cold entry code matched the measured path. The captured
