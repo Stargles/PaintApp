@@ -24,8 +24,11 @@ The six 1024² old vs new pairs matched. The blue edge
 change on reopening predates the startup work. Broader
 Debug on clean c1728b66 passed 159/159 in one hold.
 3D control on 11c76d81 stopped with 132 of 133 landmarks.
-No eye tap or fault. Next check stable captured order for
-TODO 20 with the paper probe on the isolated ee296af8 copy.
+No eye tap or fault. TODO 20 stable recorder probe passed
+and caught the deliberate reversal on isolated ee296af8.
+Next nine small controls on the c1728b66 allocation guard
+then four separate faults if green. See dec28-startup/
+reopen-5000-allocation-guard.md. No larger editor yet.
 One build or test at a time.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
@@ -191,9 +194,10 @@ Re-fetch before integrating.
 
 - TODO 20. Four tap screenshots correct. Manual and automatic records
   lack the delivered picture. Both temporary setups stopped before
-  sampling. Use paper-ee296af8 for the current shared file
-  reader. This verifies stable recording, not an incoming-mask
-  gap. Preserve the original patch for the older source at
+  sampling. The new paper-ee296af8 passed, caught model
+  substitution, passed again. Six crops reviewed, no skips.
+  This verifies stable recording only. Preserve the original
+  patch for the older source at
   ~/PaintWork/dec26-layertrace/fidelity/paper. Preserve automatic privacy.
 - TODO 192. 9856645b Release restored 7/7. All six pictures and counts
   match. Sixth-row memory differed, 1 vs 2 MiB masks and 186 vs 185

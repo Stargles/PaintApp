@@ -254,7 +254,23 @@ The passing counts below do not measure feature completion.
   and add retirement of a still-pending middle layer before
   integrating the cold branch. Reversible test update at
   ~/PaintWork/dec26-layertrace/fidelity/paper-ee296af8/NOTES.md.
-  Original diagnostics unchanged, no native run yet.
+  Dec 29 01:11 UTC. Exact single Debug method on ee296af8,
+  isolated copy. Real capture passed, deliberate model
+  substitution failed by 255 vs 12 at the reversed crossing,
+  restored passed. Three fresh iPad 9 simulators, no skips.
+  Reviewed all six crops. On green paper, red over blue then
+  blue over red while the document order did not change.
+  Both stored samples matched the real pixels on both green
+  runs. Each arm had a stored white baseline, a new uncached
+  revision, the same frame and writer, two stored samples.
+  Binary hashes identical, original sources verified after
+  reversal. Retired 1.3 GiB run copy and all three devices.
+  The first exit trap lost the local simulator identifier.
+  Matched the result to the owned shutdown device and removed
+  it. PM rejects that unsafe trap. Both further exits verified.
+  Keep the automatic ring private. This proves stable capture
+  on the test branch only. The brief mask transition needs its
+  own witness. No claim about the original Test1 tap.
   **Install blocker, Dec 26.** The 5000² five-vector case (3581a91c)
   loses the upper blue stroke once in each run on b91e8012 (1/71, 1/73).
   Layer 3 is selected. Layer 5's thumbnail still shows the stroke, and
@@ -2376,6 +2392,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   each unsafe request. No permanent instrumentation, new
   runtime policy, larger launches or customer data. Document
   all unchecked edges explicitly.
+  Dec 29. Use the verified c1728b66 safety overlay in
+  dec28-startup/reopen-5000-allocation-guard.md. First the
+  nine small controls with a real native refusal and Undo.
+  Only after green, use the four independent single faults
+  on their exact small selectors and restore. No transfer
+  or large editor launch in this group. Stop on any mismatch.
   **Scale the diagonal through the real brush, 32.** After the 2048²
   proof passes, measure a long diagonal at a 16,383² logical size with
   the same brush and existing budget accounting. Never allocate even a
