@@ -41,7 +41,14 @@ was asked for an interaction choice. See TODO 32. Keep
 tmp/dec27-picker untouched. See dec27-picker/views/NOTES.md.
 Passive startup observation 015439 had ten healthy samples.
 015933 passed the small case but the report had placeholders.
-No larger test. Next TODO 192 on 9856645b. No
+No larger HSV test. TODO 192 on detached 9856645b in
+PaintApp-dec29-hidetrace. Original fault then trace applied.
+Debug reproduced 269, same five failures, 3,451 trace lines.
+Release build started at 02:10 UTC. Use the original audit
+on the same seven, reverse both in order and verify against
+dec28-hide-order/pristine.sha256. Preserve trace-20261229020305.
+Next real Release Playcheck on clean bbe47785, then 8,193-row
+export on 227d5dac and the delayed frame step on 67b0c096. No
 project transfer on the startup branch before the safety checks.
 One build or test at a time.
 

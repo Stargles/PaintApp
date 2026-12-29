@@ -555,6 +555,16 @@ The passing counts below do not measure feature completion.
   evidence, audit, pressure and time gates. Recheck the
   small test first. No change to product, assertions or
   expected results. Keep the original compiled receipt.
+  Independently establish what Release shows on the same
+  bbe47785 app. The prior 35.6 s result was the single
+  Debug method. Use the real tools/playcheck.sh on an
+  otherwise unused iPad 9 simulator. Require all six IDs,
+  full picture and footprint checks, unchanged 30 s limit
+  and CPU evidence. Review the actual lower-layer, zoom,
+  Grid and workflow pictures. No ship filing or install.
+  A green result would leave the Debug failure and the
+  six-frame investigation open. Never reuse a partial
+  result as a full one.
   Measurement only. No product or grade validity changes,
   no bounding effects without the required device evidence.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
@@ -770,6 +780,11 @@ The passing counts below do not measure feature completion.
   Do not add a parallel request on a cold frame without proving it protects
   the first answer. d06d35ab on tmp/dec26-stepintent prepares a delayed
   sharp-read control for an already available preview. See its NOTES.
+  Dec 29. Run this exact delayed step method in isolation
+  at 67b0c096, Debug, iPad 9 landscape. Review both attached
+  pictures and the read counts before any fault. Keep it
+  separate from the rotated source and onion skin cases.
+  No performance conclusion or product change from this.
   a5df4fef proved a separate exact-pixel discrepancy on a rotated, reduced
   view. Padding by 16 changed 179 bytes on one of five transforms. Preserve
   exact equality and the motion margin. Classify and correct the cause, then
@@ -1339,6 +1354,12 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    mismatches and any audit refusal. Reverse the trace and
    fault, prove pristine source and remove temporary builds.
    No repeat of the unmodified census or release credit.
+   Debug at 020305 reproduced all seven results in order.
+   Five deliberate failures including 269 Metal walks over
+   200. All six rows had three cold and three Hide frames
+   with no refusal or deferral. 3,451 trace lines, 94.5%
+   and 71.3% idle at test boundaries. Release taking its
+   turn. See dec28-hide-order/trace-20261229020305.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each
@@ -2196,6 +2217,14 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   removed. Keep square8193.watch.json, log and xcresult. Any
   new probe needs its own evidence and safe startup before
   measurement. Keep all the resource and correctness limits.
+  Dec 29. The passive iPad 9 startup stayed normal on ten
+  consecutive samples. The following real small test cleared
+  its two warm samples. Permit one fresh midpoint attempt
+  with the exact square runner, watchdog from launch through
+  boot and test, original files untouched and a separate
+  sibling evidence directory. Stop on any pressure warning
+  or mismatch. No square without prior review of all pixels
+  and measured headroom and another PM decision.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
