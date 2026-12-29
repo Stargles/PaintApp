@@ -2415,8 +2415,17 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Done, one scroll, then Create. Settings still at −78
   landscape, but scrolling exposed the 720 × 1280 preset.
   B iPad 9 all four passed, Done then Create, no scroll
-  needed and again no software pad. Check the same phone
-  class as A before reversing. Preserve the comparison.
+  needed and again no software pad. B full phone class 2/4,
+  both failures identical to A. The preset is clearly there
+  after a real scroll. Capture a whole landscape refusal
+  message on either chosen layout, with no clipped label.
+  Both prototype patches reversed. Pristine 2aa59614 on
+  both trees, disposable tree and 1.1 GiB build removed.
+  Matched images shown to Kevin on Dec 29 UTC. See
+  dec27-picker/views/proof-{A-20261229012640,B-20261229014058}
+  under phone-class/images, A 824E03B0 and B 4D7F954F.
+  Waiting for interaction choice. Phone toolbar needs an
+  independent starting point. Keep both observations open.
   Independently check opening a real document from the gallery on
   the smaller display. Can the test iPad create, save and close a
   normal 5000² fixture that the phone can open through the app's

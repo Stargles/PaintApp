@@ -242,6 +242,12 @@ cut off the right edge. Check with a full landscape capture.
 Portrait opened 5000 × 5000 but the editor controls do not all
 fit. iPad 9 landscape verified size and all four tests passed.
 No floating keyboard visible on this iPad simulation.
+Trial B still had no toolbar after Done, scroll and Create.
+It passed the portrait size check and four iPad checks. Same
+two failures in the full phone class. After a real scroll the
+720 × 1280 preset is visible. See proof-B-20261229014058 in
+the same folder. Both layouts have title overlap in portrait.
+Preserve tests of both a legible refusal and Create reach.
 
 ## Long diagonal Redo misses its first sample — Dec 27
 

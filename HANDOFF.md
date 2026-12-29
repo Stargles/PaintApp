@@ -34,12 +34,12 @@ portrait and iPad 9 4/4 with the typed size verified. No
 software pad visible on iPad. SE 3 landscape 2/4. The toolbar
 is offscreen with and without a banner. See TODO 32 and BUGS.
 Reversed A on disposable PaintApp-dec29-pickerview at 2aa59614.
-B portrait confirmed 5000², iPad 9 passed 4/4. Landscape phone
-still missing Settings after Done, one swipe and Create. See
-dec27-picker/views/proof-B-20261229014058. Finish the B phone
-class and reverse the overlay. Preserve actual comparison images.
-Keep tmp/dec27-picker untouched. See dec27-picker/views/NOTES.md.
-Follow with a single passive boot observation for the six-frame
+B matched those counts. Still missing Settings after Done and
+one swipe to Create. Both patches reversed. Temporary checkout,
+build and simulators gone. Kevin saw matched screenshots and
+was asked for an interaction choice. See TODO 32. Keep
+tmp/dec27-picker untouched. See dec27-picker/views/NOTES.md.
+Next a single passive boot observation for the six-frame
 delay, then the prepared TODO 192 trace on 9856645b. No
 project transfer on the startup branch before the safety checks.
 One build or test at a time.
