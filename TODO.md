@@ -1962,9 +1962,13 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   matched. No evidence of a new startup regression. Preserve
   as a separate save precision check, isolate packing before
   attributing the edge change. No save or drawing change.
-  Next c1728b66 unmodified, 159 broader tests under one lock.
-  Verified all seven class counts on this revision, test plan
-  digest and 159 distinct names. No larger editor fixture.
+  Dec 29 00:45 UTC, c1728b66 restored. 159/159 broader Debug
+  checks under one lock, 149 logic plus ten UI, no skips.
+  Seven class counts on this revision, test plan digest,
+  logged command and result all match. Both lints passed.
+  See ~/PaintWork/dec28-startup/broader-20261229T003934.xcresult
+  and broader-20261229T003850Z. Private simulator gone. Next
+  mutation tests and safety controls for 5000. No larger launch.
   Use tmp/dec28-startup from origin/main advanced to 4681c937.
   Same code and tests as 227d5dac without the experimental brush.
   Cold entry code matched the measured path. The captured

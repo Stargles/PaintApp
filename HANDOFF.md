@@ -21,8 +21,10 @@ BUGS and ~/PaintWork/dec26-f6/risk-20261229T000721Z.
 The held stroke measurements are in
 dec28-brushjoin/held-sharp-receipt.QEpVuu/check-paint.txt.
 The six 1024² old vs new pairs matched. The blue edge
-change on reopening predates the startup work. Next 159
-broader checks on clean c1728b66, see dec28-startup/NOTES.md.
+change on reopening predates the startup work. Broader
+Debug on clean c1728b66 passed 159/159 in one hold.
+Next the visible graded 3D control on 11c76d81. Require
+qualify.py to confirm the actual eye tap before any fault.
 One build or test at a time.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
@@ -131,7 +133,9 @@ matched. Same change on both builds, same stroke IDs within
 each, endpoints shift 0.05 and 0.04 when stored. No attribution
 to packing yet. See ~/PaintWork/dec28-startup/
 half-reopen-new-20261229T003216/matched.txt. Restored both.
-Mutations and 159 covering tests remain. Safety probe ready
+All 159 broader checks passed, no skips, one private device.
+See dec28-startup/broader-20261229T003934.xcresult and
+broader-20261229T003850Z. Mutations remain. Safety probe ready
 in reopen-5000-allocation-guard.md. No large run. See
 ~/PaintWork/dec28-startup/NOTES.md.
 See ~/PaintWork/dec28-brushjoin/NOTES.md. Review actual
