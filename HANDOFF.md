@@ -41,12 +41,11 @@ was asked for an interaction choice. See TODO 32. Keep
 tmp/dec27-picker untouched. See dec27-picker/views/NOTES.md.
 Passive startup observation 015439 had ten healthy samples.
 015933 passed the small case but the report had placeholders.
-No larger HSV test. TODO 192 on detached 9856645b in
-PaintApp-dec29-hidetrace. Original fault then trace applied.
-Debug reproduced 269, same five failures, 3,451 trace lines.
-Release build started at 02:10 UTC. Use the original audit
-on the same seven, reverse both in order and verify against
-dec28-hide-order/pristine.sha256. Preserve trace-20261229020305.
+No larger HSV test. TODO 192 on 9856645b. Debug reproduced
+269. Release 121 and a colour failure, audit refused it.
+See dec28-hide-order/trace-20261229020305. Both restored
+and verified, disposable tree removed. Assign comparison of
+the traces without rerunning (TODO 192).
 Next real Release Playcheck on clean bbe47785, then 8,193-row
 export on 227d5dac and the delayed frame step on 67b0c096. No
 project transfer on the startup branch before the safety checks.
@@ -229,7 +228,8 @@ Re-fetch before integrating.
   match. Sixth-row memory differed, 1 vs 2 MiB masks and 186 vs 185
   evictions. Older code also differed between isolated and grouped
   checks. Keep 269 and colour requirements. See ~/PaintWork/dec26-hide
-  and ~/PaintWork/dec28-hide-order. No old-code trace run yet.
+  and ~/PaintWork/dec28-hide-order. Traces above are separate
+  from the original measurements.
 - TODO 32. PNG widths 16,383 at 1,153 and 2,049 rows exact, 96 and
   160 reads. Grant grew 1,408 bytes. See ~/PaintWork/dec26-liveboard/wide
   and square. 23:56 UTC on 227d5dac, 8,193 rows started. Host

@@ -1360,6 +1360,20 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    with no refusal or deferral. 3,451 trace lines, 94.5%
    and 71.3% idle at test boundaries. Release taking its
    turn. See dec28-hide-order/trace-20261229020305.
+   Release same 7 in order, 2 green 5 red. Audit refused
+   the reason. With the mask released, 121 Metal walks,
+   max error 3 vs 2 allowed. Debug 269 and error 2. The
+   uninstrumented Release case had 65 and 2. Current
+   ring 65/45, ordinary old ring 73/66 (Metal/CG).
+   All Hide rows three cold and three after Hide, zero
+   deferral or refusal. 3,249 trace lines. Test boundaries
+   73.2% and 76.5% idle. Both patches reversed. Six pristine
+   hashes, two private simulators and 2.2 GiB build removed.
+   Have a source worker compare the first differing reserve,
+   read, release and strip decision across these two traces.
+   No conclusion about the uninstrumented runs from this
+   changed Release sample. Retain both directions and the
+   original tolerance. No further rerun for the same evidence.
 40. **Rebuild the auto-interpolation engine from the bottom (owner, Dec 4).** *"this could be a good time to start the long
    awaited auto interpolation engine rebuild … you have 2 (or more) frames as reference and it creates a third in between. The
    problem is that the current design only works for the most basic of shapes. Part of this is that it seems to move each
