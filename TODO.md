@@ -581,6 +581,25 @@ The passing counts below do not measure feature completion.
   Evidence dec28-hsv/playcheck-release-20261229022629.
   Independent of the 35.6 s Debug miss. No official filing.
   Keep that clean Release build for broader verification.
+  Dec 29. Prepare a local release candidate under
+  PaintApp-dec29-readiness on tmp/dec29-readiness from
+  origin/main. Require only the four PM record files
+  changed on main since 62f65a6f. Replay all 53 changes
+  through bbe47785 in order and verify every original
+  tree apart from those four records. No conflict resolution,
+  code edits or merge. Keep the working branches untouched.
+  If exact, run the official simulator checks in series on
+  that clean tip and use SHIP_EVIDENCE for each fresh run.
+  Start with Release fast, then full UI in one hold, Debug
+  fast and the final Release Playcheck, adjusting order to
+  keep enough time and storage. Use the official selectors
+  and verify actual IDs. Save any complete UI failure for
+  the focused procedure in DEVICE. Never conflate this with
+  the separate combined Debug check or the missing device
+  comparisons. No merge, device deployment or staging
+  before the remaining gates. No changes to checks.
+  Keep PM receipts on tmp/dec26-records during the tests
+  so the clean app tip and first-parent evidence survive.
   Measurement only. No product or grade validity changes,
   no bounding effects without the required device evidence.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
@@ -801,6 +820,13 @@ The passing counts below do not measure feature completion.
   pictures and the read counts before any fault. Keep it
   separate from the rotated source and onion skin cases.
   No performance conclusion or product change from this.
+  Dec 29 03:05 UTC, 1/1 no skip on 67b0c096 with unchanged
+  app. The two landscape pictures show the correct third
+  drawing before and after the delayed detail. Contrast
+  increased, one extra visible read, no additional whole
+  picture, zero main-thread decodes. No numerical contrast
+  logged. No mutation, improvement or release claim. See
+  dec26-stepintent/fallback-20261229030002. Device removed.
   a5df4fef proved a separate exact-pixel discrepancy on a rotated, reduced
   view. Padding by 16 changed 179 bytes on one of five transforms. Preserve
   exact equality and the motion margin. Classify and correct the cause, then

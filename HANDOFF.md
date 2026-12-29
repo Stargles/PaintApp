@@ -2,6 +2,17 @@
 
 ## Resume here — Dec 29 UTC, Dec 28 evening Eastern
 
+**03:06 UTC.** Next prepare tmp/dec29-readiness from
+origin/main using the verified 53 changes from 62f65a6f
+through bbe47785. Verify tree identity at each step. See
+TODO and ~/PaintWork/dec29-readiness. Official simulator
+checks on the clean tip only, one at a time. Keep any new
+PM commits on tmp/dec26-records during the tests. Read
+that branch's HANDOFF and TODO too before resuming.
+No formal evidence carried over from other revisions.
+No install or integration approval. Separate Debug group
+and actual iPad tests still required.
+
 At 23:43 UTC Kevin reported the reset and asked to keep
 going. Verified 99% → 0%. Another reset expected tomorrow.
 Continue through the next window, checkpoint as work lands.
@@ -49,8 +60,9 @@ the traces without rerunning (TODO 192).
 Real Release Playcheck green on bbe47785. 8,193-row
 export stopped again on host pressure at 02:59 UTC.
 See dec26-liveboard/square-20261229025217. Source and
-build cleaned. No repeat or full square. Next
-the delayed frame step on 67b0c096. No
+build cleaned. No repeat or full square. Delayed frame
+step on 67b0c096 passed 1/1. Both frame 3 pictures
+inspected, one extra visible read. No
 project transfer on the startup branch before the safety checks.
 One build or test at a time.
 
