@@ -23,8 +23,9 @@ dec28-brushjoin/held-sharp-receipt.QEpVuu/check-paint.txt.
 The six 1024² old vs new pairs matched. The blue edge
 change on reopening predates the startup work. Broader
 Debug on clean c1728b66 passed 159/159 in one hold.
-Next the visible graded 3D control on 11c76d81. Require
-qualify.py to confirm the actual eye tap before any fault.
+3D control on 11c76d81 stopped with 132 of 133 landmarks.
+No eye tap or fault. Next check stable captured order for
+TODO 20 with the paper probe on the isolated ee296af8 copy.
 One build or test at a time.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
@@ -212,6 +213,8 @@ Re-fetch before integrating.
 - 3D. 53/53 samples with and without explicit refresh. The host was
   hidden and stale anyway. Keep the guard. Check an already visible
   graded figure at ~/PaintWork/dec28-3d-visible before testing its removal.
+  run-control-20261229T004716Z did not qualify, 132 of 133 landmarks.
+  Keep the guard. Investigate the missing point before any retry.
 - Busy Redo. Hidden and removed grade controls showed 7/7 immediately.
   Two deliberate 8s delays lost all seven marks until revision 4.
   Keep the failure. See ~/PaintWork/dec27-focus/next.

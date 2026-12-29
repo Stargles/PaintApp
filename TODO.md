@@ -844,7 +844,13 @@ The passing counts below do not measure feature completion.
   requires the changed angle, unblanked visible grade and equal
   raster versions before the eye tap. Verify all 133 landmarks
   and qualify the edit itself before testing guard removal. Both
-  patches reversed and passed static guards. No native run yet.
+  patches reversed and passed static guards. Dec 29 00:54 UTC
+  the exact control reached 132 of 133 landmarks. It stopped
+  before the layer eye, no flight and no fault run. Incomplete
+  premise, no evidence of a display failure. Preserve 133.
+  See dec28-3d-visible/run-control-20261229T004716Z. Investigate
+  why one point differs before any retry. Source verified
+  restored, simulator and 1.1 GiB dedicated build removed.
   See ~/PaintWork/dec23-a5/MUTATION_MAP.md. Repeat shared
   checks if sharp zoom joins later.
 
