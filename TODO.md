@@ -1944,6 +1944,13 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   the same saved project. Check early and final images before
   inferring a regression. Keep the full-size match and every
   prior assertion. No product change without a matched failure.
+  Use the half-reopen-audit at ~/PaintWork/dec28-startup.
+  9a30184e then c1728b66, isolated Debug overlays, six stages
+  each, 1024² only. Both save and reopen their own project
+  with independent identities. Verify matching camera, surface,
+  geometry and brush before comparing across builds. Disclose
+  any difference. No transfer, no inference of identical random
+  outcomes and no larger drawing on this run.
   Use tmp/dec28-startup from origin/main advanced to 4681c937.
   Same code and tests as 227d5dac without the experimental brush.
   Cold entry code matched the measured path. The captured
@@ -2738,6 +2745,22 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   IDs matched the five pairs in the patch. Use exact hashes
   and blob list in dec28-brushjoin/held-sharp-receipt.QEpVuu
   for the two opt-in measurements. Original checkout clean.
+  Dec 29 00:22 UTC, 32e1102a. Exact Debug pair completed.
+  2048×1024 passed, 13 native tiles already present. 5000²
+  failed the same two zoom-first checks. 15 fit tiles, 84
+  builds, 49 source reads and 23,927,364 raw bytes allocated.
+  Full sharp estimate 37 tiles, 121 builds, 49 reads and
+  33,465,100 raw bytes allocated. Conservative retained
+  19,702,944 bytes inside prior 38,340,864 allowance. Later
+  measured 37 tiles with 119 builds and 48 reads. Do not
+  conflate later reuse with an eager build. Compare avoiding
+  work and reusing exact pixels before any new lift work.
+  14 offline controls and exact checks of real output passed
+  using StandardOutputAndStandardError-Starg.PaintSoftware.txt
+  from the xcresult diagnostics, not the xcodebuild log. See
+  held-sharp-20261229T001430.xcresult and check-paint.txt.
+  Delete only disposable exports after verification. 499 MiB
+  of duplicate exports removed. Simulator and patch gone.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing

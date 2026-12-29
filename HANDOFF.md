@@ -18,10 +18,11 @@ four landscape pictures in dec26-turn/artist-20261228T235828Z.
 The standalone audit captured both directions in pairing.log.
 All four film preview risks reproduced on f50d17c2. See
 BUGS and ~/PaintWork/dec26-f6/risk-20261229T000721Z.
-Next the two display cost probes on 32e1102a. Use
-dec28-brushjoin/held-sharp-receipt.QEpVuu/verified.sha256
-and blobs.txt. Rebuilt the patch exactly in a private Git
-index and reversed it. Notes have a 62-digit transcription.
+The held stroke measurements are in
+dec28-brushjoin/held-sharp-receipt.QEpVuu/check-paint.txt.
+Next compare the same blue edge before and after reopening
+a 1024² drawing at half resolution on old and new paths.
+Use the two exact hashes in dec28-startup/half-reopen-audit.md.
 One build or test at a time.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
@@ -132,8 +133,10 @@ in reopen-5000-allocation-guard.md. No large run. See
 ~/PaintWork/dec28-startup/NOTES.md.
 See ~/PaintWork/dec28-brushjoin/NOTES.md. Review actual
 display tile costs per held-sharpness-design.md before edits.
---held-sharp two-case diagnostic ready on 32e1102a. Fourteen
-offline controls passed, actual tile count unknown. Next
+--held-sharp on 32e1102a ran both. 2048 passed, 5000 still
+failed the two first zoom checks. 37 exact tiles fit but a
+full native display would take 121 builds vs 84 at fit.
+See TODO 32 before a change. No new cache authorised. Next
 verify the saved 5000² project on both sizes after the
 small controls. See ~/PaintWork/dec28-startup/reopen-5000-proof.md.
 No project transfer yet. Check the preallocation audit first.
