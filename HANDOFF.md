@@ -16,9 +16,12 @@ by the host memory guard. No square authorised. See below.
 TODO 40 reproduced in the editor on c05e9174. See the
 four landscape pictures in dec26-turn/artist-20261228T235828Z.
 The standalone audit captured both directions in pairing.log.
-Building the four film preview checks in f50d17c2. Then
-verify the held-sharp diagnostic receipt on 32e1102a before
-any use. The patch checksum in the notes has only 62 digits.
+All four film preview risks reproduced on f50d17c2. See
+BUGS and ~/PaintWork/dec26-f6/risk-20261229T000721Z.
+Next the two display cost probes on 32e1102a. Use
+dec28-brushjoin/held-sharp-receipt.QEpVuu/verified.sha256
+and blobs.txt. Rebuilt the patch exactly in a private Git
+index and reversed it. Notes have a 62-digit transcription.
 One build or test at a time.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
@@ -244,7 +247,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 | 3D Move, af3562f5 | On tmp/dec26-combined. 33/33 on 683aad05, including 16 original failures and all seven Guide checks. One-row dock and graded Done corrected. 15 review faults, 24 older faults, three turned-figure faults and both Guide groups caught. Two focused controls on 11c76d81. UI2 caught, UI3 unresolved. |
 | In-betweens, tmp/dec26-turn | 606 poses. Four Debug checks on c05e9174, one passed, three expected failures. Both key drawings exact. Both directions lose the back corner at 45% in the editor. Trace the match, shortening and fading separately. Preserve open contours. Cheek and neck switches remain open. |
 | Onion skin, tmp/dec26-onion | 36a7e653. After sharp zoom integrate the prepared test patch with the existing gestures. Check normal and delayed pan, previous drawing during pinch, mask, release and no wrong-frame swaps. |
-| Film shot previews, tmp/dec26-f6 | 8c8f5f0c ported the Dec 7 previews. 8c14106d covers scheduler and stale work. de817749 adds save, rename and backup restore. dc7ed049 checks one combined limit for kept frames and previews. Unbuilt. Read f50d17c2:NOTES.md, BUGS and ~/PaintWork/dec26-f6/REPORT.md before three interleaved iPad pairs. |
+| Film shot previews, tmp/dec26-f6 | Four Debug failures on f50d17c2. Work retained its memory, stale work stayed active after saving, a restore point carried unfinished files, and combined retention exceeded the cap. Resolve each with controls, then focused coverage and three interleaved iPad pairs. |
 | Combined checks, tmp/dec26-combined | 91f6169c + Dab 02837395 / 7ee0592a, five layers ea4e3752, Hide 173083fe, Guide 66f1a304, A5 af3562f5, layer switches fdf71ec1 / 1d36cf28 / c6d01f09, slider 12f43a4a, brush 9856645b, eraser 43b8769d, recorder 516b1658 / f20783e1, precise fade cfc96356 / ee296af8. 2,075 logic + 373 UI in 15 groups, 1 Hide, 6 Playcheck. One device test and 14 benchmarks separate. Regenerate after changes. Use dab hide a5 grid tap brushorigin. No sharp zoom or 16K here. |
 | Release tools and backlog | 0158e31f runs the official suite on one simulator. Runner fixture and gate rejection cases passed. A full run on the candidate is still needed. Static coverage union in ~/PaintWork/dec26-queue/coverage/README.md. |
 

@@ -1099,16 +1099,15 @@ build and the pre-scheduler base, pictures compared).
   using V6, select a stored preview that fits the budget. Decoding a whole
   half-size 16K drawing would request 256 MiB. Check whether a forced save
   consumes an edit before stale work is cancelled, and whether parked tasks
-  return their memory when a touch needs it. Both are Dec 7 hypotheses.
-  8c8f5f0c brings previews forward, 8c14106d prepares the two tests. Neither
-  was built. Check the combined limit for kept frames and previews, late preview
+  return their memory when a touch needs it.
+  8c8f5f0c brings previews forward, 8c14106d prepares the two tests.
+  Check the combined limit for kept frames and previews, late preview
   writes during a save or rename and cancellation during closed-shot decoding.
   Dec 27. de817749 on tmp/dec26-f6 adds a real save, rename and
   backup restore using a disposable 64² project. A late preview writer
   pauses while the package moves, then the current preview, file
   identity, restored art and absence of partial previews are checked.
-  Unbuilt. An abandoned temporary directory in a backup is a
-  hypothesis. 0bd6b3cf:NOTES.md records the remaining interval after
+  0bd6b3cf:NOTES.md records the remaining interval after
   the last token check. Keep earlier scheduler and dirty-frame tests.
   Check the shared storage total separately. Use a small isolated
   fixture with previews and kept frames each under the limit and
@@ -1116,8 +1115,17 @@ build and the pre-scheduler base, pictures compared).
   after launch. No changes to user packages or behavior before proof.
   dc7ed049 adds two real 64² bake and preview pairs, within-kind
   age order, the reported disk charge, Previews and Off cleanup.
-  Unrun. Check both disk use and accounting. Do not assume an age
+  Check both disk use and accounting. Do not assume an age
   ordering across the two kinds. See f50d17c2:NOTES.md.
+  Dec 29 00:12 UTC, f50d17c2. The four focused Debug tests
+  reached all four failures, six assertions, zero skips.
+  See BUGS and ~/PaintWork/dec26-f6/risk-20261229T000721Z.
+  Both lints passed, source clean and simulator removed.
+  Investigate the save and grant cases on the shared paths
+  before changing them. Retain the control without saving.
+  Clear abandoned preview state without losing the saved
+  revision or any real drawing. Count both stores under one
+  limit. Preserve the separate closed-shot interruption check.
   **192** continues with the Hide bake work, then the later bake wins. **40** step 8 awaits the owner's
   Timing check. **11**/**12** still need iPad figures.
 - After the install, re-check the paused bug items: **3b** (data loss, small), **2** (medium),
@@ -2725,6 +2733,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   of all five changes on exact 32e1102a and the saved patch
   against a clean Git reconstruction before creating a fresh
   checksum receipt. Require exact reversal. Stop on mismatch.
+  Reconstructed the complete diff byte-for-byte and reversed
+  to the same tree using a private Git index. All ten blob
+  IDs matched the five pairs in the patch. Use exact hashes
+  and blob list in dec28-brushjoin/held-sharp-receipt.QEpVuu
+  for the two opt-in measurements. Original checkout clean.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing

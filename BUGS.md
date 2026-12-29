@@ -79,10 +79,16 @@ The stroke walk continues consuming samples, but the live view
 clears and no preview survives lift. Check partial and repeated
 refusals, semitransparent overlaps, cancellation and Undo.
 
-## Film preview saves and interrupted work need two controls — Dec 26
+## Film preview saves, interrupted work and shared disk use — Dec 29
 
-Two **unverified** risks from tmp/dec7-f6 (a1d4e290), now being reconciled on
-tmp/dec26-f6. Reproduce on the current code before any change.
+Four focused Debug tests failed on tmp/dec26-f6 f50d17c2,
+no skips. See ~/PaintWork/dec26-f6/risk-20261229T000721Z.
+The scheduler test found work still holding memory when asked to
+release it. The save test found zero cancellations instead of one.
+The late preview test found abandoned work in a restore point.
+The two stores retained 49,496 bytes under a 41,104 byte cap
+and the accounting covered only 8,392. Disposable fixtures only.
+Keep this branch out of the release until corrected and checked.
 
 - Check that a queued task holding a memory grant really gives it back when
   the scheduler asks. The Dec 7 checkpoint ignored the answer returned by
@@ -92,8 +98,7 @@ tmp/dec26-f6. Reproduce on the current code before any change.
   bake is still cancelled and the edit is counted exactly once. Compare to
   the same sequence with no save. Preserve the existing recovery behavior.
 
-Other unverified issues on the Dec 26 preview port need separate checks. Test
-whether saved frames plus previews can exceed the disk cap after restart. Pause
+Check actual retained files and accounting after restart. Pause
 a preview writer before it publishes and replace or rename the project. The
 last preview must match the actual saved revision. Also check that a touch
 can interrupt a closed shot decode. See ~/PaintWork/dec26-f6.
