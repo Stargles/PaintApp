@@ -46,15 +46,22 @@ No larger HSV test. TODO 192 on 9856645b. Debug reproduced
 See dec28-hide-order/trace-20261229020305. Both restored
 and verified, disposable tree removed. Assign comparison of
 the traces without rerunning (TODO 192).
-Next real Release Playcheck on clean bbe47785, then 8,193-row
-export on 227d5dac and the delayed frame step on 67b0c096. No
+Real Release Playcheck green on bbe47785. Now 8,193-row
+export on 227d5dac, dec26-liveboard/square-20261229025217.
+No square without verified pixels and headroom. Next
+the delayed frame step on 67b0c096. No
 project transfer on the startup branch before the safety checks.
 One build or test at a time.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
 which has the exact app and tests of tmp/dec26-combined
 ee296af8. Neither merged. See ~/PaintWork/dec28-hsv/NOTES.md.
-203/203 focused passed. Real Debug Playcheck still red.
+203/203 focused passed. Release Playcheck 6/6 at 02:51 UTC
+including both lower taps, fresh zoom and grid. 21 pictures
+reviewed, 1,093.1/332.3 MiB peaks, HSV bars cleared in 9.1s.
+See ~/PaintWork/dec28-hsv/playcheck-release-20261229022629.
+No SHIP_EVIDENCE. Preserve Release build/DerivedData.
+Real Debug Playcheck still red.
 App high 1,141.7 MiB at Fill vs 1,165, server 332.1 vs 450.
 During HSV sampled high 872.6 MiB vs 1,105.1 before, correct
 pictures. Bar 2–3 at the original 30s limit, first clear at
@@ -299,7 +306,7 @@ Reproduce findings before changing the app. Keep experiments separate until prov
 FirstFive, two sweep tests per run, two timed iPad, 109 optional
 benchmarks and three Photos exclusions. On ee296af8 the older
 counts are 6,487 fast and 108 benchmarks. Verify again at
-the release commit. No new release evidence yet.
+the release commit. No new formal ship evidence yet.
 Dec 22's app f5b39691 had 6,423 tests in each fast tier (6,418 passed and five
 usual skips), Playcheck 2/2, peak 1,096 MiB. Partial UI on 242202f1 was 230 of 664 with one
 Distort failure. It cannot qualify the candidate. Run the official complete UI, both fast

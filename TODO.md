@@ -565,6 +565,22 @@ The passing counts below do not measure feature completion.
   A green result would leave the Debug failure and the
   six-frame investigation open. Never reuse a partial
   result as a full one.
+  Dec 29 02:51 UTC. Release tools/playcheck.sh green on
+  pristine bbe47785. All six IDs 6/6, zero skips, 553
+  samples, 506 with the app. Peak app 1,093.1 MiB vs
+  1,165. Display service 332.3 vs 450. HSV bars clear
+  9.1 s, back to Normal 1.1 s and Hide 3.2 s, two pairs
+  walked zero layer pictures. Six frames baked. Inspected
+  all 21 attachments. Both selection paths kept upper
+  ink and Multiply, Undo removed only lower ink. Zoom
+  kept distant blue and four fresh marks. Grid held at
+  half resolution. Three erasers, onion skin, Fill, Move,
+  Liquify, effects and Hide completed. Host memory warning
+  during this isolated run, no additional swapouts. 4 of
+  99 host samples below 5% CPU idle. Simulator timings only.
+  Evidence dec28-hsv/playcheck-release-20261229022629.
+  Independent of the 35.6 s Debug miss. No official filing.
+  Keep that clean Release build for broader verification.
   Measurement only. No product or grade validity changes,
   no bounding effects without the required device evidence.
   **Stroke and Undo, Dec 26.** Two additional tests stalled during the
@@ -2239,6 +2255,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   sibling evidence directory. Stop on any pressure warning
   or mismatch. No square without prior review of all pixels
   and measured headroom and another PM decision.
+  The interrupted result has Data and Staging, no final
+  Info.plist. Check for the incomplete bundle and preserve
+  both prior hashes. New evidence in dec26-liveboard/
+  square-20261229025217. Exact four source digests and
+  original offline controls matched. Fresh build started.
   **Live 16K opening, tmp/dec26-liveboard.** The new queue can start from a vector recipe. The normal
   editor may still request full pictures for the active layer and those above
   and below it before a frame is ready. Trace and bound that first display and
