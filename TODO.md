@@ -2355,6 +2355,10 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   against 2aa59614. No simulator result yet. A reserves docked
   keyboard space for Create. B adds Done beside Canvas Size during
   editing. Verify both orientations and the floating iPad keyboard.
+  Dec 29. Use a disposable detached comparison at 2aa59614
+  under ~/PaintWork. Confirm the original on SE 3 in both
+  orientations before either independent view. No editor or
+  release changes. Keep both prototypes out of the candidate.
   Independently check opening a real document from the gallery on
   the smaller display. Can the test iPad create, save and close a
   normal 5000² fixture that the phone can open through the app's
@@ -2398,6 +2402,12 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Only after green, use the four independent single faults
   on their exact small selectors and restore. No transfer
   or large editor launch in this group. Stop on any mismatch.
+  First attempt 011335 verified 9 exact selectors. Temporary
+  guard failed to compile on MemoryBudget.swift:99:68,
+  nonoptional Character force unwrap. No simulator, controls
+  or mutations ran. Reverse verified. Correct only the
+  external diagnostic, update its hash and check all four
+  mutations still apply and reverse. No product changes.
   **Scale the diagonal through the real brush, 32.** After the 2048²
   proof passes, measure a long diagonal at a 16,383² logical size with
   the same brush and existing budget accounting. Never allocate even a

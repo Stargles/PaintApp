@@ -26,9 +26,12 @@ Debug on clean c1728b66 passed 159/159 in one hold.
 3D control on 11c76d81 stopped with 132 of 133 landmarks.
 No eye tap or fault. TODO 20 stable recorder probe passed
 and caught the deliberate reversal on isolated ee296af8.
-Next nine small controls on the c1728b66 allocation guard
-then four separate faults if green. See dec28-startup/
-reopen-5000-allocation-guard.md. No larger editor yet.
+Allocation guard stopped at compile on c1728b66. Temporary
+diagnostic only. See TODO 32 and allocation-small-build-
+20261229T011335.log. Source restored. No larger editor yet.
+Next render both Canvas Size keyboard choices on a clean
+disposable copy of 2aa59614. Run the original first in
+both phone orientations. See dec27-picker/views/NOTES.md.
 One build or test at a time.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
