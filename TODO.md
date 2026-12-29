@@ -1320,8 +1320,10 @@ Not work for us: the list under "Waiting on the owner's check" (including Window
    landscape screenshots, both originals at 0% and the floating
    edge in both directions at 45%. No later UI samples. See
    ~/PaintWork/dec26-turn/artist-20261228T235828Z. UI lints
-   passed, private simulator removed, tree clean. Run the
-   standalone pairing audit and retain these reds.
+   passed, private simulator removed, tree clean. At 00:07
+   the standalone audit completed both directions on c05e9174
+   in 5,512 lines at dec26-turn/pairing.log. Review contact
+   and trimming separately. No change to the matcher.
    **Later step, owner Dec 6 — warp an in-between:** *"if the user does not like the position of something they can simply
    puppet warp it or liquify to how they like while it is not baked and it will work. Since those two only change the
    positions of the points making the lines, should not be hard to implement. Probably should do this for when both
@@ -2718,6 +2720,11 @@ The existing designs record the owner’s rulings. Unruled stages still need the
   Recover keys from evidence or prepare a removable diagnostic
   and the independent accounting and negative controls. No
   change to the original test or app before review.
+  The held-sharpness-design.md patch checksum has 62 digits.
+  The pinned two-test list matches exactly. Verify both sides
+  of all five changes on exact 32e1102a and the saved patch
+  against a clean Git reconstruction before creating a fresh
+  checksum receipt. Require exact reversal. Stop on mismatch.
   A possible race between single-tile retirement and removeAll
   could double subtract disk bytes. Before changing anything, prove
   whether this order can occur under real ownership and existing

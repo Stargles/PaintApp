@@ -15,8 +15,11 @@ TODO 32, prepared export at 16,383 × 8,193 interrupted
 by the host memory guard. No square authorised. See below.
 TODO 40 reproduced in the editor on c05e9174. See the
 four landscape pictures in dec26-turn/artist-20261228T235828Z.
-Next use the standalone audit, then the four film preview
-checks in f50d17c2. One build or test at a time.
+The standalone audit captured both directions in pairing.log.
+Building the four film preview checks in f50d17c2. Then
+verify the held-sharp diagnostic receipt on 32e1102a before
+any use. The patch checksum in the notes has only 62 digits.
+One build or test at a time.
 
 **Active.** tmp/dec28-hsv bbe47785, based on a4f9fe54
 which has the exact app and tests of tmp/dec26-combined
